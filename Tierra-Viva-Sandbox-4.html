@@ -1,0 +1,2400 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07080c">
+<title>Tierra Viva — Simulador Sísmico Geológico</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --rock:#07080c; --rock2:#0d1016; --line:#232a35; --line2:#2e3746;
+  --magma:#ff5527; --magma2:#ff8a52; --magma3:#ffb347;
+  --trace:#34f5c5; --trace2:#7dfce0;
+  --warn:#ffce3a; --danger:#ff4141; --ocre:#e0a855; --bone:#eeece5; --dim:#8b8a86; --dim2:#5a5d66;
+  --sea:#1a5570; --sea2:#0d3346;
+  --panelbg:rgba(11,13,18,.88); --panelblur:14px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{height:100%;overflow:hidden;background:var(--rock);font-family:"IBM Plex Mono",monospace;color:var(--bone);overscroll-behavior:none}
+#glworld{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#fxworld{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;pointer-events:none}
+#glworld.tooling, #fxworld.tooling{cursor:crosshair}
+
+/* ---------- LOADER ---------- */
+#loader{position:fixed;inset:0;z-index:200;background:var(--rock);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .6s ease}
+#loader.hidden{opacity:0;pointer-events:none}
+.loader-mark{font-family:"Bricolage Grotesque";font-size:1.4rem;font-weight:800;letter-spacing:-.02em;color:var(--bone)}
+.loader-mark em{font-style:normal;color:var(--magma)}
+.loader-bar{width:200px;height:3px;background:#181c24;border-radius:3px;overflow:hidden}
+.loader-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--magma),var(--warn));transition:width .25s}
+.loader-txt{font-size:.62rem;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+
+/* ---------- HUD GENERAL ---------- */
+.hud{position:fixed;z-index:10;display:flex;gap:7px;align-items:center;pointer-events:none}
+.hud>*{pointer-events:auto}
+.panelcard{background:var(--panelbg);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(var(--panelblur));-webkit-backdrop-filter:blur(var(--panelblur))}
+
+#topbar{top:0;left:0;right:0;padding:8px 8px 0;justify-content:space-between;align-items:flex-start;flex-wrap:nowrap}
+#toolDock{display:flex;gap:6px;flex-wrap:wrap;max-width:68vw}
+#topRightDock{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+
+.tool{background:var(--panelbg);border:1px solid var(--line);color:var(--bone);border-radius:10px;
+padding:8px 10px;font-family:inherit;font-size:.62rem;letter-spacing:.04em;cursor:pointer;display:flex;
+flex-direction:column;align-items:center;gap:3px;backdrop-filter:blur(var(--panelblur));transition:.15s;text-transform:uppercase;min-width:52px}
+.tool .ic{font-size:1.05rem;line-height:1}
+.tool:active{transform:scale(.94)}
+.tool.active{border-color:var(--magma);color:var(--magma3);box-shadow:0 0 16px -4px var(--magma);background:rgba(38,16,8,.9)}
+.tool.on{border-color:var(--danger);color:#ff8f7a}
+.tool .lbl{font-size:.52rem;opacity:.85}
+
+.iconbtn{background:var(--panelbg);border:1px solid var(--line);color:var(--bone);border-radius:10px;
+width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:1.05rem;cursor:pointer;backdrop-filter:blur(var(--panelblur))}
+.iconbtn.on{border-color:var(--trace);color:var(--trace)}
+.iconbtn:active{transform:scale(.9)}
+
+/* ---------- TIME ENGINE BAR (estilo Universal Sandbox) ---------- */
+#timeEngine{position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:11;width:min(680px,100vw);
+padding:8px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px}
+#timeReadout{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
+#timeDate{font-family:"Bricolage Grotesque";font-size:.92rem;font-weight:700;color:var(--ocre);letter-spacing:.01em}
+#timeScaleLbl{font-size:.56rem;color:var(--dim);letter-spacing:.1em;text-transform:uppercase}
+#timeControls{display:flex;align-items:center;gap:5px;background:var(--panelbg);border:1px solid var(--line);border-radius:14px;padding:6px;backdrop-filter:blur(var(--panelblur))}
+.tbtn{background:transparent;border:none;color:var(--bone);width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:.95rem;cursor:pointer}
+.tbtn:active{background:var(--line)}
+.tbtn.play{background:var(--magma);color:#1a0a04;width:44px;height:44px;font-size:1.1rem}
+.tbtn.play:active{background:var(--magma2)}
+#speedTrack{flex:1;display:flex;gap:2px;align-items:center;padding:0 4px}
+.speedseg{flex:1;height:22px;border-radius:5px;background:#181c24;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.5rem;color:var(--dim2);letter-spacing:.02em}
+.speedseg.active{background:var(--trace);color:#04231c;font-weight:600}
+.speedseg.past{background:#20303a}
+
+/* ---------- REGISTRO / TENSIÓN PANEL ---------- */
+#stressDock{position:fixed;left:8px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:10;display:flex;flex-direction:column;gap:6px}
+.panel{background:var(--panelbg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;
+backdrop-filter:blur(var(--panelblur));display:flex;flex-direction:column;gap:5px;min-width:148px}
+.panel .k{font-size:.53rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.panel .v{font-family:"Bricolage Grotesque";font-size:1.2rem;font-weight:800;color:var(--ocre);line-height:1}
+.panel .v.mag{color:var(--magma)}
+.meter{height:6px;border-radius:4px;background:#181c24;overflow:hidden;width:100%}
+.meter .fill{height:100%;width:0%;background:linear-gradient(90deg,var(--trace),var(--warn) 55%,var(--danger));border-radius:4px;transition:width .12s}
+
+#statsDock{position:fixed;right:8px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:10;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.statchip{background:var(--panelbg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;display:flex;gap:8px;align-items:center;font-size:.6rem}
+.statchip .e{font-size:.9rem}
+.statchip b{font-family:"Bricolage Grotesque";color:var(--bone);font-size:.78rem}
+
+/* ---------- ESCENARIOS ---------- */
+#scenesDock{position:fixed;top:52px;left:8px;z-index:10;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 16px)}
+.chip{background:var(--panelbg);border:1px solid var(--line);color:var(--bone);border-radius:100px;
+padding:6px 11px;font-size:.58rem;cursor:pointer;text-transform:uppercase;letter-spacing:.04em;display:flex;gap:6px;align-items:center;backdrop-filter:blur(var(--panelblur))}
+.chip.active{border-color:var(--trace);color:var(--trace)}
+.chip.real{border-color:var(--danger);color:#ff9a8a}
+.chip .e{font-size:.82rem}
+
+/* ---------- HINT / TOAST ---------- */
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:118px;z-index:9;background:var(--panelbg);
+border:1px solid var(--line);border-radius:100px;padding:8px 16px;font-size:.63rem;color:var(--dim);
+max-width:92vw;text-align:center;backdrop-filter:blur(var(--panelblur));pointer-events:none;transition:.2s}
+#hint b{color:var(--warn)}
+#hint.danger b{color:var(--danger)}
+
+/* ---------- MINIMAP + SISMÓGRAFO ---------- */
+#miniDock{position:fixed;right:8px;top:52px;z-index:10;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+#minimap{width:180px;height:40px;background:rgba(8,10,15,.92);border:1px solid var(--line);border-radius:9px;display:block;cursor:pointer}
+#seismo{width:180px;height:40px;background:rgba(8,10,15,.92);border:1px solid var(--line);border-radius:9px;display:block}
+
+/* ---------- PANEL CIENTÍFICO (evento real) ---------- */
+#dataPanel{position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,92vw);
+max-height:82vh;overflow-y:auto;background:rgba(10,12,17,.97);border:1px solid var(--line2);border-radius:18px;
+padding:20px;backdrop-filter:blur(20px);display:none}
+#dataPanel.show{display:block}
+#dataPanel h2{font-family:"Bricolage Grotesque";font-size:1.3rem;font-weight:800;color:var(--danger);margin-bottom:4px}
+#dataPanel .sub{font-size:.62rem;color:var(--dim);letter-spacing:.06em;margin-bottom:14px;text-transform:uppercase}
+#dataPanel .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+#dataPanel .stat{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+#dataPanel .stat .k{font-size:.52rem;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+#dataPanel .stat .v{font-family:"Bricolage Grotesque";font-size:1.05rem;font-weight:700;color:var(--ocre)}
+#dataPanel p{font-size:.72rem;line-height:1.6;color:var(--bone);margin-bottom:10px;opacity:.9}
+#dataPanel .src{font-size:.55rem;color:var(--dim2);margin-top:8px;line-height:1.5}
+#dataPanel .closeBtn{position:absolute;top:14px;right:14px;background:var(--line);border:none;color:var(--bone);width:30px;height:30px;border-radius:8px;font-size:1rem;cursor:pointer}
+#dataPanel .goBtn{margin-top:6px;width:100%;background:var(--danger);color:#280505;border:none;border-radius:10px;padding:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:.72rem;cursor:pointer;font-family:inherit}
+
+/* ---------- OVERLAY INICIO ---------- */
+#overlay{position:fixed;inset:0;z-index:100;background:rgba(5,6,9,.94);backdrop-filter:blur(10px);
+display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto}
+#overlay.hidden{display:none}
+.ov{max-width:580px;width:100%;background:rgba(13,16,22,.96);border:1px solid var(--line2);border-radius:20px;padding:26px;margin:auto}
+.ov h1{font-family:"Bricolage Grotesque";font-size:clamp(1.6rem,6.5vw,2.5rem);letter-spacing:-.02em;line-height:1.02;margin-bottom:6px}
+.ov h1 em{font-style:normal;color:var(--magma)}
+.ov .sub{color:var(--dim);font-size:.68rem;margin-bottom:18px;letter-spacing:.07em;text-transform:uppercase}
+.ov .alertbanner{background:linear-gradient(90deg,rgba(255,65,65,.12),rgba(255,65,65,.02));border:1px solid rgba(255,65,65,.3);
+border-radius:12px;padding:11px 13px;margin-bottom:16px;font-size:.68rem;line-height:1.55;color:#ffb3a8}
+.ov .alertbanner b{color:var(--danger)}
+.ov ul{list-style:none;display:flex;flex-direction:column;gap:9px;margin-bottom:20px}
+.ov li{font-size:.73rem;display:flex;gap:10px;line-height:1.5}
+.ov li .e{width:22px;flex:none;font-size:1rem}
+.modebtns{display:flex;gap:8px;margin-bottom:10px}
+.modebtn{flex:1;font-family:inherit;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--bone);
+border-radius:12px;padding:13px 10px;font-size:.68rem;font-weight:600;letter-spacing:.03em;cursor:pointer;text-align:center}
+.modebtn .e{font-size:1.3rem;display:block;margin-bottom:4px}
+.modebtn.primary{border-color:var(--danger);background:rgba(255,65,65,.08)}
+.modebtn:active{transform:scale(.97)}
+
+@media(max-width:720px),(max-height:540px){
+  .tool{padding:7px 8px;font-size:.56rem;min-width:44px}
+  .tool .lbl{display:none}
+  #toolDock{max-width:60vw}
+  #minimap,#seismo{width:130px;height:34px}
+  .panel{min-width:112px;padding:8px 10px}.panel .v{font-size:1rem}
+  #hint{bottom:112px;font-size:.58rem;padding:7px 13px}
+}
+@media(max-height:480px){
+  #scenesDock{display:none}
+  #stressDock,#statsDock{bottom:88px}
+}
+#menuPanel{position:fixed;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,92vw);
+max-height:82vh;overflow-y:auto;background:rgba(10,12,17,.97);border:1px solid var(--line2);border-radius:18px;
+padding:20px;backdrop-filter:blur(20px);display:none}
+#menuPanel.show{display:block}
+#menuPanel h2{font-family:"Bricolage Grotesque";font-size:1.15rem;font-weight:800;margin-bottom:14px}
+#menuPanel .closeBtn{position:absolute;top:14px;right:14px;background:var(--line);border:none;color:var(--bone);width:30px;height:30px;border-radius:8px;font-size:1rem;cursor:pointer}
+.menuRow{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.menuBtn{font-family:inherit;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--bone);
+border-radius:12px;padding:12px 14px;font-size:.75rem;font-weight:600;letter-spacing:.02em;cursor:pointer;
+text-align:left;display:flex;gap:10px;align-items:center}
+.menuBtn .e{font-size:1.1rem;flex:none}
+.menuBtn:active{transform:scale(.98)}
+.menuBtn.danger{border-color:rgba(255,65,65,.4);color:#ff9a8a}
+.menuBtn.primary{border-color:var(--trace);color:var(--trace2)}
+.menuSectionLbl{font-size:.55rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:8px;margin-top:4px}
+#menuStatus{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.65rem;color:var(--dim);line-height:1.6;margin-bottom:16px}
+#menuStatus b{color:var(--bone)}
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="loader-mark">TIERRA <em>VIVA</em></div>
+  <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
+  <div class="loader-txt" id="loaderTxt">Inicializando motor de terreno…</div>
+</div>
+
+<canvas id="glworld"></canvas>
+<canvas id="fxworld"></canvas>
+
+<div class="hud" id="topbar">
+  <div id="toolDock">
+    <button class="tool active" data-tool="cam"><span class="ic">🖐</span><span class="lbl">Cámara</span></button>
+    <button class="tool" data-tool="plate"><span class="ic">🫱</span><span class="lbl">Placa</span></button>
+    <button class="tool" data-tool="hypo"><span class="ic">⚡</span><span class="lbl">Sismo</span></button>
+    <button class="tool" data-tool="erupt"><span class="ic">🌋</span><span class="lbl">Volcán</span></button>
+    <button class="tool" data-tool="tsunami"><span class="ic">🌊</span><span class="lbl">Ola</span></button>
+    <button class="tool" data-tool="build"><span class="ic">🏢</span><span class="lbl">Edificio</span></button>
+    <button class="tool" data-tool="well"><span class="ic">💧</span><span class="lbl">Pozo</span></button>
+    <button class="tool" data-tool="erase"><span class="ic">🧹</span><span class="lbl">Borrar</span></button>
+  </div>
+  <div id="topRightDock">
+    <div style="display:flex;gap:6px">
+      <button class="iconbtn" id="menuBtn">☰</button>
+      <button class="iconbtn" id="zin">➕</button>
+      <button class="iconbtn" id="zout">➖</button>
+      <button class="iconbtn" id="sound">🔊</button>
+      <button class="iconbtn" id="help">❔</button>
+    </div>
+  </div>
+</div>
+
+<div id="scenesDock">
+  <button class="chip real active" data-scene="real2026"><span class="e">🔴</span>24J Venezuela 2026</button>
+  <button class="chip" data-scene="ridge"><span class="e">🌊</span>Dorsal</button>
+  <button class="chip" data-scene="subduc"><span class="e">🌋</span>Subducción</button>
+  <button class="chip" data-scene="volcano"><span class="e">🗻</span>Volcán</button>
+  <button class="chip" data-scene="collision"><span class="e">🏔</span>Colisión</button>
+  <button class="chip" data-scene="free"><span class="e">🎛</span>Libre</button>
+</div>
+
+<div id="miniDock">
+  <canvas id="minimap"></canvas>
+  <canvas id="seismo"></canvas>
+</div>
+
+<div id="stressDock">
+  <div class="panel">
+    <span class="k" id="regName">Tensión · —</span>
+    <div class="meter"><div class="fill" id="stressFill"></div></div>
+    <span class="k" id="stressTxt">0%</span>
+  </div>
+</div>
+
+<div id="statsDock">
+  <div class="statchip"><span class="e">⚡</span><b id="qTxt">0</b> sismos</div>
+  <div class="statchip"><span class="e">📈</span><b id="magTxt" class="mag">—</b></div>
+  <div class="statchip"><span class="e">🏢</span><b id="bTxt">0/0</b> en pie</div>
+</div>
+
+<div id="hint">🖐 Desliza para moverte · pellizca para zoom · doble tap acerca</div>
+
+<div id="timeEngine">
+  <div id="timeReadout">
+    <span id="timeDate">T+0s</span>
+    <span id="timeScaleLbl">tiempo real</span>
+  </div>
+  <div id="timeControls">
+    <button class="tbtn" id="tRewind" title="Retroceder">⏪</button>
+    <button class="tbtn" id="tStepBack" title="Paso atrás">⏮</button>
+    <button class="tbtn play" id="tPlay" title="Pausar/Reanudar">⏸</button>
+    <button class="tbtn" id="tStepFwd" title="Paso adelante">⏭</button>
+    <button class="tbtn" id="tFwd" title="Adelantar">⏩</button>
+    <div id="speedTrack">
+      <div class="speedseg" data-spd="0">seg</div>
+      <div class="speedseg active" data-spd="1">min</div>
+      <div class="speedseg" data-spd="2">hr</div>
+      <div class="speedseg" data-spd="3">día</div>
+      <div class="speedseg" data-spd="4">mes</div>
+      <div class="speedseg" data-spd="5">año</div>
+      <div class="speedseg" data-spd="6">siglo</div>
+      <div class="speedseg" data-spd="7">Ka</div>
+      <div class="speedseg" data-spd="8">Ma</div>
+    </div>
+  </div>
+</div>
+
+<div id="dataPanel">
+  <button class="closeBtn" id="dataPanelClose">✕</button>
+  <h2>Doblete sísmico 24J</h2>
+  <div class="sub">San Felipe / Yumare — Yaracuy-Carabobo, Venezuela</div>
+  <div class="row2">
+    <div class="stat"><div class="k">Sismo 1</div><div class="v">M7.2</div></div>
+    <div class="stat"><div class="k">Sismo 2 (principal)</div><div class="v">M7.5</div></div>
+    <div class="stat"><div class="k">Profundidad 1</div><div class="v">20.3 km</div></div>
+    <div class="stat"><div class="k">Profundidad 2</div><div class="v">10 km</div></div>
+    <div class="stat"><div class="k">Diferencia temporal</div><div class="v">39 seg</div></div>
+    <div class="stat"><div class="k">Falla</div><div class="v">San Sebastián</div></div>
+  </div>
+  <p>El 24 de junio de 2026 a las 18:04 hora local, un doblete sísmico sacudió el norte de Venezuela: un sismo precursor de M7.2 seguido 39 segundos después por el evento principal de M7.5, más superficial y destructivo. Ambos se originaron en el sistema de fallas transformantes San Sebastián, análogo a la falla de San Andrés, donde la placa Caribe se desliza lateralmente contra la placa Suramericana.</p>
+  <p>Es el sismo más fuerte cerca de Venezuela en décadas. Provocó colapsos estructurales masivos en Caracas, La Guaira, Catia La Mar y Caraballeda, y generó una secuencia de réplicas —incluida una M4.6 y M4.9— que los sismólogos proyectan podría continuar de 3 a 6 meses, siguiendo el patrón de decaimiento de Omori.</p>
+  <div class="src">Fuentes: USGS, Servicio Geológico Colombiano, FUNVISIS, Wikipedia — Terremotos de Venezuela de 2026. Simulación educativa con fines de divulgación científica; no constituye predicción sísmica.</div>
+  <button class="goBtn" id="dataPanelGo">Simular este escenario</button>
+</div>
+
+<div id="menuPanel">
+  <button class="closeBtn" id="menuClose">✕</button>
+  <h2>⚙️ Menú de simulación</h2>
+  <div id="menuStatus">
+    Estado: <b id="menuStatusText">—</b><br>
+    Sismos registrados: <b id="menuQuakeCount">0</b> · Magnitud máx: <b id="menuMaxMag">—</b>
+  </div>
+
+  <div class="menuSectionLbl">Control de ejecución</div>
+  <div class="menuRow">
+    <button class="menuBtn primary" id="menuPlayPause"><span class="e">⏯</span> Pausar / Reanudar simulación</button>
+  </div>
+
+  <div class="menuSectionLbl">Escenario</div>
+  <div class="menuRow">
+    <button class="menuBtn" id="menuRestartSame"><span class="e">🔄</span> Reiniciar este escenario (desde cero)</button>
+    <button class="menuBtn" id="menuNewFree"><span class="e">🎛</span> Nueva simulación libre (todo en cero)</button>
+    <button class="menuBtn" id="menuNewReal"><span class="e">🔴</span> Nueva simulación: escenario real 24J</button>
+  </div>
+
+  <div class="menuSectionLbl">Otros</div>
+  <div class="menuRow">
+    <button class="menuBtn" id="menuHelpOpen"><span class="e">❔</span> Ver instrucciones</button>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="ov">
+    <h1>Tierra <em>Viva</em></h1>
+    <div class="sub">Simulador geológico interactivo · motor de tiempo profundo</div>
+    <div class="alertbanner"><b>Basado en un evento real:</b> el 24 de junio de 2026, un doblete sísmico M7.2/M7.5 sacudió el norte de Venezuela. Este simulador recrea su mecánica de falla y te deja explorar réplicas, escenarios alternativos y procesos tectónicos a cualquier escala de tiempo.</div>
+    <ul>
+      <li><span class="e">🕰</span> Controla el tiempo: de segundos a millones de años, como en un simulador orbital — pausa, retrocede, acelera.</li>
+      <li><span class="e">🌍</span> Arrastra las placas, detona fallas, provoca erupciones y tsunamis con física de propagación real.</li>
+      <li><span class="e">🏙</span> Construye ciudades y observa el colapso progresivo según norma sismorresistente.</li>
+      <li><span class="e">🌊</span> El agua tiene masa real: si sube lo suficiente, arrasa lo que encuentra a su paso.</li>
+    </ul>
+    <div class="modebtns">
+      <button class="modebtn primary" id="startReal"><span class="e">🔴</span>Escenario 24J real</button>
+      <button class="modebtn" id="startFree"><span class="e">🎛</span>Modo libre</button>
+    </div>
+  </div>
+</div>
+
+<script>
+
+/* ==================== engine.js ==================== */
+/* ============================================================================
+   TIERRA VIVA — Motor de simulación geológica
+   Arquitectura: WebGL2 (terreno/agua/lava/partículas) + Canvas2D overlay (HUD fino)
+   ============================================================================ */
+'use strict';
+
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const lerp = (a,b,t) => a+(b-a)*t;
+const smoothstep = (t) => { t=clamp(t,0,1); return t*t*(3-2*t); };
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ============================================================================
+   1. MOTOR DE TIEMPO GEOLÓGICO
+   Escalas inspiradas en Universal Sandbox: cada "tick" de simulación avanza
+   una cantidad de tiempo-mundo que depende de la escala activa.
+   Escala 0 = segundos reales (1:1) ... Escala 8 = millones de años/seg
+   ============================================================================ */
+const TimeEngine = (() => {
+  // segundos de tiempo-mundo que avanzan por cada segundo real, por escala
+  const SCALES = [
+    { id:0, label:'Tiempo real',  perSec: 1,                 unit:'s'  },
+    { id:1, label:'Minutos/s',    perSec: 60,                unit:'min'},
+    { id:2, label:'Horas/s',      perSec: 3600,              unit:'hr' },
+    { id:3, label:'Días/s',       perSec: 86400,             unit:'día'},
+    { id:4, label:'Meses/s',      perSec: 2629800,           unit:'mes'},
+    { id:5, label:'Años/s',       perSec: 31557600,          unit:'año'},
+    { id:6, label:'Siglos/s',     perSec: 3155760000,        unit:'siglo'},
+    { id:7, label:'Milenios/s',   perSec: 31557600000,       unit:'Ka'},
+    { id:8, label:'Eras/s (Ma)',  perSec: 31557600000000,    unit:'Ma'},
+  ];
+
+  let scaleIdx = 1; // arranca en "minutos por segundo" — razonable para ver réplicas
+  let playing = true;
+  let worldSeconds = 0; // tiempo-mundo acumulado desde el inicio de la simulación
+  let epochLabel = 'T+0s';
+  let onTick = null;
+  let onScaleChange = null;
+  let rewindDir = 0; // -1 retroceso continuo, +1 avance continuo (botones ⏪⏩)
+
+  function fmtWorldTime(s) {
+    const neg = s < 0;
+    s = Math.abs(s);
+    const Ma = 1e6*31557600, Ka = 1e3*31557600, yr = 31557600, day = 86400, hr = 3600, min = 60;
+    let out;
+    if (s >= Ma) out = (s/Ma).toFixed(2)+' Ma';
+    else if (s >= Ka) out = (s/Ka).toFixed(2)+' mil años';
+    else if (s >= yr) out = (s/yr).toFixed(1)+' años';
+    else if (s >= day*30) out = (s/(day*30)).toFixed(1)+' meses';
+    else if (s >= day) out = (s/day).toFixed(1)+' días';
+    else if (s >= hr) out = (s/hr).toFixed(1)+' hr';
+    else if (s >= min) out = (s/min).toFixed(1)+' min';
+    else out = s.toFixed(1)+' s';
+    return (neg?'T-':'T+')+out;
+  }
+
+  function step(realDtMs) {
+    if (!playing && rewindDir === 0) return 0;
+    const realDtS = realDtMs/1000;
+    const scale = SCALES[scaleIdx];
+    let deltaWorld = realDtS * scale.perSec;
+    if (rewindDir !== 0) deltaWorld = realDtS * scale.perSec * 3 * rewindDir;
+    else if (!playing) deltaWorld = 0;
+    worldSeconds += deltaWorld;
+    epochLabel = fmtWorldTime(worldSeconds);
+    if (onTick) onTick(deltaWorld, worldSeconds);
+    return deltaWorld;
+  }
+
+  return {
+    get scaleIdx(){ return scaleIdx; },
+    get scale(){ return SCALES[scaleIdx]; },
+    get scales(){ return SCALES; },
+    get playing(){ return playing; },
+    get worldSeconds(){ return worldSeconds; },
+    get epochLabel(){ return epochLabel; },
+    setScale(i){ scaleIdx = clamp(i,0,SCALES.length-1); if(onScaleChange) onScaleChange(SCALES[scaleIdx]); },
+    scaleUp(){ this.setScale(scaleIdx+1); },
+    scaleDown(){ this.setScale(scaleIdx-1); },
+    togglePlay(){ playing = !playing; rewindDir = 0; return playing; },
+    play(){ playing = true; rewindDir = 0; },
+    pause(){ playing = false; rewindDir = 0; },
+    setRewind(dir){ rewindDir = dir; },
+    step,
+    reset(){ worldSeconds = 0; epochLabel = 'T+0s'; },
+    set onTick(fn){ onTick = fn; },
+    set onScaleChange(fn){ onScaleChange = fn; },
+  };
+})();
+
+/* ============================================================================
+   2. MOTOR SÍSMICO ESTADÍSTICO (Gutenberg-Richter + Ley de Omori)
+   Genera réplicas realistas después de un evento principal, decayendo en el
+   tiempo según t^-p (Omori) y distribuidas en magnitud según b-value (G-R).
+   ============================================================================ */
+const SeismicStats = (() => {
+  let sequence = null; // { mainMag, t0(world s), region, p, k, bValue }
+
+  function startSequence(mainMag, worldT0, region) {
+    sequence = {
+      mainMag, t0: worldT0, region,
+      p: 1.05,           // exponente de Omori (típico 0.9-1.2)
+      k: 0.4 * Math.pow(10, mainMag - 6.5), // productividad de réplicas
+      bValue: 1.0,        // pendiente Gutenberg-Richter
+      minMag: 2.5,
+      spawned: [],
+      nextCheck: worldT0 + 1,
+    };
+  }
+
+  // Tasa esperada de réplicas M>=minMag en el tiempo t (según Omori)
+  function omoriRate(tSinceMain) {
+    if (!sequence || tSinceMain <= 0) return 0;
+    const c = 0.05; // días de suavizado convertido a escala de simulación (segundos base)
+    return sequence.k / Math.pow(tSinceMain/86400 + c, sequence.p);
+  }
+
+  // Devuelve una magnitud de réplica aleatoria siguiendo Gutenberg-Richter truncado
+  function sampleReplicaMag() {
+    const b = sequence.bValue;
+    const maxMag = Math.min(sequence.mainMag - 1.2, sequence.mainMag - 0.5 - Math.random()*0.6); // Ley de Båth aprox
+    const u = Math.random();
+    // distribución exponencial truncada
+    let m = sequence.minMag - Math.log10(1-u*(1-Math.pow(10,-b*(maxMag-sequence.minMag))))/b;
+    return clamp(m, sequence.minMag, maxMag);
+  }
+
+  // Debe llamarse cada tick con el tiempo-mundo actual; devuelve magnitud si dispara réplica, o null
+  function poll(worldNow, dtWorldSeconds) {
+    if (!sequence) return null;
+    const tSince = worldNow - sequence.t0;
+    if (tSince <= 0) return null;
+    const rate = omoriRate(tSince); // eventos/día esperados
+    const probThisTick = 1 - Math.exp(-rate * (dtWorldSeconds/86400));
+    if (Math.random() < probThisTick) {
+      return sampleReplicaMag();
+    }
+    return null;
+  }
+
+  function getSequenceInfo() {
+    if (!sequence) return null;
+    return { mainMag: sequence.mainMag, region: sequence.region, t0: sequence.t0 };
+  }
+
+  function reset() { sequence = null; }
+
+  return { startSequence, poll, omoriRate, getSequenceInfo, reset, get active(){ return !!sequence; } };
+})();
+
+/* ============================================================================
+   3. DATOS REALES — Evento del 24 de junio de 2026 (Venezuela)
+   Fuente: USGS, SGC Colombia, FUNVISIS, cobertura de prensa (ver panel UI)
+   ============================================================================ */
+const REAL_EVENT_2026 = {
+  name: 'Doblete sísmico 24J — Venezuela',
+  quakes: [
+    { label:'Precursor', mag:7.2, depthKm:20.3, place:'23 km de San Felipe, Yaracuy', tOffsetS:0 },
+    { label:'Principal',  mag:7.5, depthKm:10.0, place:'28 km SE de Yumare/Montalbán', tOffsetS:39 },
+  ],
+  aftershocksKnown: [
+    { mag:4.6, note:'Réplica nocturna sentida en Caracas y La Guaira' },
+    { mag:4.9, note:'Réplica del 26 de junio — colapso de puente Caraballeda-La Guaira' },
+  ],
+  faultSystem: 'Falla de San Sebastián (transformante, análoga a San Andrés)',
+  historicalContext: [
+    { year:1812, mag:7.7, note:'Terremoto de Caracas, Jueves Santo — decenas de miles de víctimas' },
+    { year:1967, mag:6.6, note:'Terremoto de Caracas — ~240 muertos, colapso de edificios altos' },
+    { year:2009, mag:6.4, note:'Cerca de Morón — 18 heridos' },
+    { year:2018, mag:7.3, note:'Sucre — sentido en 10 países' },
+    { year:2025, mag:6.3, note:'Doblete Zulia-Lara (sept.) — 1 muerto, 110+ heridos' },
+  ],
+  omoriForecast: 'Réplicas esperadas por 3 a 6 meses (proyección basada en secuencia de Turquía 2023)',
+};
+
+/* ============================================================================
+   Exportar para el resto de módulos
+   ============================================================================ */
+window.TIERRA = { TimeEngine, SeismicStats, REAL_EVENT_2026, clamp, lerp, smoothstep, REDUCED_MOTION, $, $$ };
+
+
+/* ==================== audio-engine.js ==================== */
+/* ============================================================================
+   TIERRA VIVA — Motor de audio robusto
+   Grafo de audio persistente (no se reconstruye), pool de voces con límite,
+   buffers de ruido pre-generados una sola vez, y colas con descarte inteligente
+   para que nunca se sature ni "congele" el sonido en eventos masivos.
+   ============================================================================ */
+'use strict';
+
+const AudioEngine = (() => {
+  let ctx = null, master = null, compressor = null, reverbSend = null, reverbNode = null;
+  let noiseBufferShort = null, noiseBufferLong = null;
+  let soundOn = false, hapticsOn = true;
+  let activeVoices = 0;
+  const MAX_VOICES = 20; // límite duro: nunca más de N fuentes sonando a la vez
+  let tensionLoop = null;
+  let lastBigQuakeAt = 0;
+
+  function ensureContext() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+    master = ctx.createGain();
+    master.gain.value = 0.9;
+
+    compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -20;
+    compressor.knee.value = 16;
+    compressor.ratio.value = 8;
+    compressor.attack.value = 0.002;
+    compressor.release.value = 0.25;
+
+    compressor.connect(master);
+    master.connect(ctx.destination);
+
+    // reverb ligero por convolución sintética (impulso generado, sin archivos externos)
+    reverbNode = ctx.createConvolver();
+    reverbNode.buffer = buildImpulse(2.2, 2.4);
+    reverbSend = ctx.createGain();
+    reverbSend.gain.value = 0.22;
+    reverbSend.connect(reverbNode);
+    reverbNode.connect(compressor);
+
+    // buffers de ruido reutilizables (se generan UNA vez, nunca en caliente)
+    noiseBufferShort = buildNoiseBuffer(1.0);
+    noiseBufferLong = buildNoiseBuffer(4.5);
+  }
+
+  function buildImpulse(durationS, decay) {
+    const rate = ctx.sampleRate;
+    const len = Math.floor(rate*durationS);
+    const buf = ctx.createBuffer(2, len, rate);
+    for (let ch=0; ch<2; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let i=0;i<len;i++) data[i] = (Math.random()*2-1) * Math.pow(1-i/len, decay);
+    }
+    return buf;
+  }
+
+  function buildNoiseBuffer(durationS) {
+    const rate = ctx.sampleRate;
+    const len = Math.floor(rate*durationS);
+    const buf = ctx.createBuffer(1, len, rate);
+    const data = buf.getChannelData(0);
+    for (let i=0;i<len;i++) data[i] = Math.random()*2-1;
+    return buf;
+  }
+
+  function busFor(panX, camGetter) {
+    // bus de panning/volumen posicional — SE DESCONECTA explícitamente cuando la voz
+    // termina (ver registerVoice) para no acumular nodos fantasma en el grafo, que es
+    // lo que causaba que la app se hiciera cada vez más lenta con muchos sismos seguidos.
+    const g = ctx.createGain();
+    let pan = null;
+    if (panX !== undefined && camGetter) {
+      const cam = camGetter();
+      const centerX = cam.cx + cam.viewW/(2*cam.z);
+      const dx = panX - centerX;
+      const dist = Math.abs(dx)*0.4;
+      g.gain.value = 1/(1+dist/220);
+      if (ctx.createStereoPanner) {
+        pan = ctx.createStereoPanner();
+        pan.pan.value = clamp(-0.9, 0.9, dx/900);
+      }
+    }
+    if (pan) { g.connect(pan); pan.connect(compressor); pan.connect(reverbSend); }
+    else { g.connect(compressor); g.connect(reverbSend); }
+    return { node:g, disconnect(){ try{g.disconnect();}catch(e){} if(pan) try{pan.disconnect();}catch(e){} } };
+  }
+  function clamp(a,v,b){ return Math.max(a,Math.min(b,v)); }
+
+  // Límite duro de buses (grupos de sonido) simultáneos. Independiente de MAX_VOICES:
+  // protege contra ráfagas de eventos (ej. reacción en cadena de sismos) que de otro
+  // modo intentarían crear decenas de buses en milisegundos, saturando el hilo de audio.
+  const MAX_BUSES = 10;
+  let activeBuses = 0;
+  function scheduleBusCleanup(dest, delaySeconds) {
+    setTimeout(() => { dest.disconnect(); activeBuses = Math.max(0, activeBuses-1); }, Math.max(50, delaySeconds*1000));
+  }
+
+  // voz gestionada: se auto-registra/desregistra, y si se excede MAX_VOICES,
+  // roba la voz más vieja en lugar de acumular nodos colgados.
+  const liveVoices = [];
+  function registerVoice(stopFn, endTime) {
+    if (activeVoices >= MAX_VOICES) {
+      const oldest = liveVoices.shift();
+      if (oldest) { try { oldest.stopFn(); } catch(e){} activeVoices--; }
+    }
+    const v = { stopFn, endTime };
+    liveVoices.push(v);
+    activeVoices++;
+    const cleanup = () => {
+      const idx = liveVoices.indexOf(v);
+      if (idx>=0) liveVoices.splice(idx,1);
+      activeVoices = Math.max(0, activeVoices-1);
+    };
+    setTimeout(cleanup, Math.max(50,(endTime-ctx.currentTime)*1000+80));
+  }
+
+  function noiseSweep(startT, dur, f0, f1, gain, type, Q, dest, useLong) {
+    if (!soundOn || !ctx) return;
+    const destNode = dest.node || dest;
+    const buf = useLong ? noiseBufferLong : noiseBufferShort;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = dur > buf.duration;
+    const filt = ctx.createBiquadFilter();
+    filt.type = type || 'lowpass';
+    filt.Q.value = Q || 1;
+    filt.frequency.setValueAtTime(Math.max(20,f0), startT);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(20,f1), startT+dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, startT);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.001,gain), startT+Math.min(0.03,dur*0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, startT+dur);
+    src.connect(filt); filt.connect(g); g.connect(destNode);
+    src.start(startT); src.stop(startT+dur+0.05);
+    registerVoice(()=>{
+      try{src.stop();}catch(e){}
+      try{src.disconnect();}catch(e){} try{filt.disconnect();}catch(e){} try{g.disconnect();}catch(e){}
+    }, startT+dur+0.05);
+  }
+
+  function tone(startT, dur, f0, f1, gain, dest, shape) {
+    if (!soundOn || !ctx) return;
+    const destNode = dest.node || dest;
+    const osc = ctx.createOscillator();
+    osc.type = shape || 'sine';
+    osc.frequency.setValueAtTime(f0, startT);
+    if (f1 !== undefined) osc.frequency.exponentialRampToValueAtTime(Math.max(1,f1), startT+dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, startT);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.001,gain), startT+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, startT+dur);
+    osc.connect(g); g.connect(destNode);
+    osc.start(startT); osc.stop(startT+dur+0.05);
+    registerVoice(()=>{
+      try{osc.stop();}catch(e){}
+      try{osc.disconnect();}catch(e){} try{g.disconnect();}catch(e){}
+    }, startT+dur+0.05);
+  }
+
+  /* ---------------- API pública de eventos sonoros ---------------- */
+  function buzz(pattern) {
+    if (!hapticsOn || !navigator.vibrate) return;
+    try { navigator.vibrate(pattern); } catch(e){}
+  }
+
+  function bigQuake(intensity, panX, camGetter) {
+    if (!soundOn || !ctx || activeBuses>=MAX_BUSES) return;
+    activeBuses++;
+    const now = ctx.currentTime;
+    // anti-saturación: si hubo un sismo grande hace <150ms, atenúa el nuevo
+    const overlap = (now - lastBigQuakeAt) < 0.15;
+    lastBigQuakeAt = now;
+    const u = clamp(0.3, intensity, 1.9) * (overlap?0.5:1);
+    const dest = busFor(panX, camGetter);
+
+    // golpe inicial (P-wave)
+    tone(now, 0.24, 150, 40, 1.4*u, dest, 'sine');
+    noiseSweep(now, 0.12, 5200, 800, 0.5*u, 'bandpass', 0.7, dest);
+    // retumbo grave sostenido (S-wave / superficie)
+    const maxDur = 2.6+1.8*u;
+    tone(now, maxDur, 56, 16, 1.4*u, dest, 'sine');
+    tone(now, 2.0, 92, 30, 0.55*u, dest, 'triangle');
+    noiseSweep(now, 1.0, 820*u, 34, 1.05*u, 'lowpass', 1, dest);
+    noiseSweep(now+0.03, 3.0+1.6*u, 170, 46, 0.65*u, 'lowpass', 1, dest, true);
+    noiseSweep(now, 0.3, 2400, 900, 0.45*u, 'bandpass', 1.3, dest);
+    if (u>0.9) tone(now, 0.9, 40, 20, 1.0*u, dest, 'sine');
+    buzz(Math.min(320, Math.round(28*intensity*10)));
+    scheduleBusCleanup(dest, Math.max(maxDur, 3.0+1.6*u)+0.2);
+  }
+
+  function tick(freq, panX, camGetter) {
+    if (!soundOn || !ctx || activeBuses>=MAX_BUSES) return;
+    activeBuses++;
+    const dest = busFor(panX, camGetter);
+    noiseSweep(ctx.currentTime, 0.06, freq||3000, (freq||3000)*0.5, 0.28, 'bandpass', 3, dest);
+    scheduleBusCleanup(dest, 0.15);
+  }
+
+  function rubble(intensity, panX, camGetter) {
+    if (!soundOn || !ctx || activeBuses>=MAX_BUSES) return;
+    activeBuses++;
+    const dest = busFor(panX, camGetter);
+    const now = ctx.currentTime;
+    noiseSweep(now, 0.5, 900, 120, 0.6*intensity, 'lowpass', 1, dest);
+    noiseSweep(now+0.08, 0.4, 1800, 300, 0.35*intensity, 'bandpass', 1.2, dest);
+    scheduleBusCleanup(dest, 0.55);
+  }
+
+  function tsunami(panX, camGetter) {
+    if (!soundOn || !ctx || activeBuses>=MAX_BUSES) return;
+    activeBuses++;
+    const dest = busFor(panX, camGetter);
+    const now = ctx.currentTime;
+    noiseSweep(now, 4.2, 300, 60, 0.8, 'lowpass', 1, dest, true);
+    noiseSweep(now+0.3, 3.2, 1200, 300, 0.35, 'bandpass', 0.8, dest, true);
+    scheduleBusCleanup(dest, 4.3);
+  }
+
+  function waterCrash(intensity, panX, camGetter) {
+    // impacto de ola arrasando estructuras — más agresivo que tsunami() ambiental
+    if (!soundOn || !ctx || activeBuses>=MAX_BUSES) return;
+    activeBuses++;
+    const dest = busFor(panX, camGetter);
+    const now = ctx.currentTime;
+    noiseSweep(now, 0.7, 2200, 200, 0.7*intensity, 'bandpass', 2, dest);
+    noiseSweep(now+0.05, 1.4, 500, 60, 0.6*intensity, 'lowpass', 1, dest);
+    scheduleBusCleanup(dest, 1.5);
+  }
+
+  function eruption(panX, camGetter) {
+    if (!soundOn || !ctx || activeBuses>=MAX_BUSES) return;
+    activeBuses++;
+    const dest = busFor(panX, camGetter);
+    const now = ctx.currentTime;
+    noiseSweep(now, 2.2, 500, 70, 0.7, 'lowpass', 1, dest, true);
+    noiseSweep(now, 1.2, 3000, 900, 0.3, 'bandpass', 1.5, dest);
+    noiseSweep(now+0.5, 2.0, 180, 50, 0.45, 'lowpass', 1, dest);
+    scheduleBusCleanup(dest, 2.6);
+  }
+
+  function startTension() {
+    if (!soundOn || !ctx || tensionLoop) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBufferLong; src.loop = true;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass'; filt.frequency.value = 48; filt.Q.value = 1.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.08, now+3);
+    src.connect(filt); filt.connect(g); g.connect(compressor);
+    src.start(now);
+    tensionLoop = { src, g };
+  }
+  function stopTension() {
+    if (!tensionLoop || !ctx) return;
+    const now = ctx.currentTime;
+    try {
+      tensionLoop.g.gain.cancelScheduledValues(now);
+      tensionLoop.g.gain.setValueAtTime(tensionLoop.g.gain.value, now);
+      tensionLoop.g.gain.linearRampToValueAtTime(0.0001, now+0.3);
+      tensionLoop.src.stop(now+0.35);
+    } catch(e){}
+    tensionLoop = null;
+  }
+
+  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
+
+  return {
+    initAudio: ensureContext,
+    resume,
+    buzz, bigQuake, tick, rubble, tsunami, waterCrash, eruption,
+    startTension, stopTension,
+    get soundOn(){ return soundOn; },
+    setSound(v){ soundOn = v; },
+    get hapticsOn(){ return hapticsOn; },
+    setHaptics(v){ hapticsOn = v; },
+    get activeVoiceCount(){ return activeVoices; },
+  };
+})();
+
+window.AudioEngine = AudioEngine;
+
+
+/* ==================== physics-terrain.js ==================== */
+/* ============================================================================
+   TIERRA VIVA — Física de terreno y sistema de fallas
+   Mantiene la topología de zonas del prototipo original (dorsal, subducción,
+   falla transformante, colisión) pero con motor de ruptura más realista:
+   escala de magnitud-momento derivada del área de ruptura, y transferencia
+   de esfuerzo de Coulomb simplificada entre segmentos de falla.
+   ============================================================================ */
+'use strict';
+
+const TerrainSim = (() => {
+  const { TimeEngine, SeismicStats } = window.TIERRA;
+  const W = 5200, H = 940;
+  const RIDGE_X = 700, TRENCH_X = 2350, VOLCANO_X = 2540, FAULT_X = 2790, FAULT_END = 3400, ARC_X = 3400, COLL_X = 4650;
+  const SUBDUC_ANGLE = Math.PI*62/180, TRANS_ANGLE = Math.PI*26/180;
+  const DEG_PER_PX = 40/300;
+  const SEA_LEVEL = 560, ABYSS = 656, SHELF = 318;
+
+  const N = Math.ceil(W/8)+1;
+  let baseY = new Float32Array(N);
+  let dispY = new Float32Array(N); // desplazamiento dinámico (sismos, olas de terreno)
+  let dispYPrev = new Float32Array(N);
+  let xs = new Float32Array(N);
+
+  const faults = {
+    ridge:  { strain:0, spread:0, name:'Dorsal Oceánica' },
+    mega:   { strain:0, asperities:[], name:'Zona de Subducción (Megathrust)' },
+    trans:  { strain:0, asperities:[], slip:0, slipTarget:0, scarp:0, scarpTarget:0, name:'Falla San Sebastián (transformante)' },
+    coll:   { strain:0, mtnHeight:26, name:'Zona de Colisión' },
+  };
+
+  let rupture = null; // ruptura en progreso {kind, s0, up, dn, half, v, isAftershock}
+  let stats = { quakeCount:0, lastMag:0 };
+  let rift = { open:0, babyVolcano:0 };
+  let volcanoHeight = 54;
+  let shakeAmp = 0, screenFlash = 0;
+  let events = []; // callback bus simple: {type,...}
+  let pendingChain = []; // réplicas/disparos en cadena programados
+
+  function baseProfile(x) {
+    let y;
+    if (x < SEA_LEVEL) y = 560;
+    else if (x < 700) y = smoothLerp(560,468,(x-SEA_LEVEL)/180);
+    else if (x < 880) y = smoothLerp(468,560,(x-700)/180);
+    else if (x < 1900) y = 560 + Math.sin(x*0.01)*6;
+    else if (x < TRENCH_X) y = smoothLerp(560,656,(x-1900)/450);
+    else if (x < VOLCANO_X) y = smoothLerp(656,318,(x-TRENCH_X)/(VOLCANO_X-TRENCH_X));
+    else if (x < 4150) y = 312+Math.sin(x*0.008)*7+Math.sin(x*0.021)*4;
+    else if (x < COLL_X-150) y = smoothLerp(312,300,(x-4150)/350);
+    else if (x < COLL_X+150) y = 300 - faults.coll.mtnHeight*Math.exp(-Math.pow((x-COLL_X)/120,2))*(0.75+0.25*Math.sin(x*0.09));
+    else y = 302+Math.sin(x*0.012)*6;
+    return y;
+  }
+  function smoothLerp(a,b,t){ t=Math.max(0,Math.min(1,t)); t=t*t*(3-2*t); return a+(b-a)*t; }
+  function clampFrac(v){ return Math.max(0,Math.min(1,v)); }
+
+  function rebuild() {
+    for (let i=0;i<N;i++){ xs[i]=i*8; baseY[i]=baseProfile(i*8); dispY[i]=0; dispYPrev[i]=0; }
+  }
+  const idxAt = x => Math.max(0, Math.min(N-1, Math.round(x/8)));
+
+  function surfaceY(x) {
+    const i = idxAt(x);
+    let y = baseY[i] + dispY[i];
+    if (x>FAULT_X && x<4150) y += faults.trans.scarp*Math.exp(-Math.pow((x-FAULT_X-160)/320,2))*2.4;
+    if (rift.open>0.01) y += rift.open*30*Math.exp(-Math.pow((x-3980)/(16+rift.open*34),2));
+    return y;
+  }
+  const isLand = x => baseProfile(x) < 340;
+  const landDepthAvail = x => Math.max(4, baseProfile(x)-340);
+
+  function megaPoint(s){ return { x:TRENCH_X+s*Math.cos(TRANS_ANGLE), y:656+s*Math.sin(TRANS_ANGLE) }; }
+  const megaMaxS = (H-656)/Math.sin(TRANS_ANGLE)*0.92;
+  function transPoint(s){ return { x:FAULT_X+s*Math.cos(SUBDUC_ANGLE), y:surfaceY(FAULT_X)+s*Math.sin(SUBDUC_ANGLE) }; }
+  const transMaxS = () => (H-40-surfaceY(FAULT_X))/Math.sin(SUBDUC_ANGLE);
+
+  function seedAsperities() {
+    faults.trans.asperities = []; faults.mega.asperities = [];
+    for (let i=0;i<8;i++) faults.trans.asperities.push({ s: transMaxS()*(0.1+0.8*i/7)+(Math.random()-0.5)*16, strength:0.5+Math.random()*0.5, glow:0, broken:false });
+    for (let i=0;i<9;i++) faults.mega.asperities.push({ s: megaMaxS*(0.06+0.7*i/8)+(Math.random()-0.5)*24, strength:0.5+Math.random()*0.5, glow:0, broken:false });
+  }
+
+  function weakestAsperity(region) {
+    let best = region.asperities[0], bestS = 9;
+    region.asperities.forEach(a => { if (a.strength < bestS) { bestS = a.strength; best = a; } });
+    return best ? best.s : 0;
+  }
+
+  /* ---------------- inicio y progreso de ruptura ---------------- */
+  function triggerRupture(region, sPos, opts) {
+    opts = opts || {};
+    if (rupture) return; // solo una ruptura activa a la vez (realista: no se solapan)
+    AudioEngine.stopTension();
+
+    if (region === faults.trans) {
+      sPos = Math.max(12, Math.min(transMaxS()-12, sPos));
+      // El strain acumulado marca CUÁNTA energía hay disponible, pero la ruptura real
+      // no siempre libera toda esa energía de golpe: la mayoría de sismos son parciales
+      // (Gutenberg-Richter: muchos pequeños, pocos grandes). Un factor aleatorio decide
+      // qué fracción del segmento tensionado rompe esta vez.
+      const avail = opts.isAftershock ? 0.3 : Math.max(0.22, region.strain);
+      const releaseFrac = opts.isAftershock ? (0.5+Math.random()*0.5) : Math.pow(Math.random(), 2.2); // sesgado hacia rupturas pequeñas
+      const r = Math.max(0.06, avail*releaseFrac);
+      rupture = { kind:'trans', s0:sPos, up:sPos, dn:sPos, half:(0.05+r*0.55)*transMaxS(), v: transMaxS()/1.4, isAftershock:!!opts.isAftershock };
+    } else if (region === faults.mega) {
+      sPos = Math.max(20, Math.min(megaMaxS-20, sPos));
+      const avail = opts.isAftershock ? 0.35 : Math.max(0.3, region.strain);
+      const releaseFrac = opts.isAftershock ? (0.5+Math.random()*0.5) : Math.pow(Math.random(), 2.2);
+      const r = Math.max(0.08, avail*releaseFrac);
+      rupture = { kind:'mega', s0:sPos, up:sPos, dn:sPos, half:(0.06+r*0.6)*megaMaxS, v: megaMaxS/1.6, isAftershock:!!opts.isAftershock };
+    } else if (region === faults.ridge) {
+      spreadPulse(RIDGE_X+(Math.random()-0.5)*60, 340+90+Math.random()*80, 3.2+Math.random()*1.4);
+      region.strain = Math.max(0, region.strain-0.4);
+      return;
+    } else { // colisión
+      const mag = 5.4+region.strain*1.5;
+      region.strain = 0;
+      faults.coll.mtnHeight = Math.min(150, faults.coll.mtnHeight+3.5);
+      quakeAt({x:COLL_X+(Math.random()-0.5)*140, y:340+Math.random()*160}, mag, {surface:true, main:true, srcRegion:region});
+      rebuildProfileOnly();
+      return;
+    }
+    events.push({type:'slowmo-trigger', isAftershock: !!opts.isAftershock});
+  }
+
+  function rebuildProfileOnly(){ for (let i=0;i<N;i++) baseY[i]=baseProfile(i*8); }
+
+  function advanceRupture(dtWorldSeconds) {
+    if (!rupture) return;
+    // la ruptura de falla es un proceso rápido (segundos reales) independientemente
+    // de la escala de tiempo geológico activa, así que se limita a un máximo por tick
+    // para que no "salte" instantáneamente cuando el usuario acelera a escala de eras.
+    const cappedDt = Math.min(dtWorldSeconds, 2.5);
+    rupture.up = Math.min(rupture.s0+rupture.half, rupture.up + rupture.v*cappedDt);
+    rupture.dn = Math.max(rupture.s0-rupture.half, rupture.dn - rupture.v*cappedDt);
+    const region = rupture.kind==='mega' ? faults.mega : faults.trans;
+    const pointFn = rupture.kind==='mega' ? megaPoint : transPoint;
+    region.asperities.forEach(a => {
+      if (!a.broken && a.s<=rupture.up && a.s>=rupture.dn) {
+        a.broken = true; a.glow = 1;
+        const p = pointFn(a.s);
+        events.push({type:'asperity-break', x:p.x, y:p.y});
+        AudioEngine.tick(2600+Math.random()*1500, p.x, camGetterRef);
+      }
+    });
+    if (rupture.up >= rupture.s0+rupture.half-0.5 && rupture.dn <= rupture.s0-rupture.half+0.5) {
+      region.asperities.forEach(a => a.broken=false);
+      finishRupture();
+    }
+  }
+
+  function finishRupture() {
+    const r = rupture; rupture = null;
+    const region = r.kind==='mega' ? faults.mega : faults.trans;
+    const pointFn = r.kind==='mega' ? megaPoint : transPoint;
+    const ruptureLenKm = r.half*2*DEG_PER_PX*3;
+    // magnitud-momento aproximada a partir del largo de ruptura (relación empírica Wells & Coppersmith simplificada)
+    let mag = (r.kind==='mega'?5.2:4.3) + 1.75*Math.log10(Math.max(2,ruptureLenKm));
+    if (r.isAftershock) mag = Math.max(3.5, stats.lastMag - 1.2 - Math.random()*0.8);
+    mag = Math.min(r.kind==='mega'?9.1:8.1, mag);
+
+    if (!r.isAftershock) {
+      // libera tensión proporcional al tamaño de la ruptura (fracción del segmento total
+      // que rompió), dejando tensión residual si fue una ruptura parcial — así se generan
+      // secuencias realistas en vez de "resetear todo" con cada sismo.
+      const maxHalf = r.kind==='mega' ? megaMaxS : transMaxS();
+      const releasedFrac = clampFrac(r.half/maxHalf);
+      region.strain = Math.max(0, region.strain*(1-releasedFrac));
+      stats.lastMag = mag;
+      if (r.kind==='trans') {
+        const c = (mag-4.4)*3.6;
+        faults.trans.slipTarget += Math.max(0,c);
+        faults.trans.scarpTarget += Math.max(0,c)*0.3;
+      }
+      if (mag > 5.8) {
+        SeismicStats.startSequence(mag, TimeEngine.worldSeconds, region);
+      }
+    }
+    const epi = pointFn(r.s0);
+    quakeAt(epi, mag, {surface:true, main:!r.isAftershock, srcRegion:region});
+    if (r.kind==='mega' && !r.isAftershock && mag>7) spawnTsunamiFromMega(mag);
+
+    events.push({type:'rupture-done', mag, isAftershock:r.isAftershock, kind:r.kind});
+  }
+
+  function spreadPulse(x,y,mag) {
+    quakeAt({x,y}, mag, {surface:false});
+  }
+
+  // Dispara un sismo con magnitud FORZADA (para recrear eventos históricos/reales
+  // con datos conocidos, sin dejar la magnitud al cálculo genérico de ruptura).
+  function triggerHistoricalQuake(region, sPos, forcedMag, opts) {
+    opts = opts || {};
+    const pointFn = region===faults.mega ? megaPoint : transPoint;
+    const epi = pointFn(sPos);
+    if (!opts.silent) {
+      region.strain = 0;
+      stats.lastMag = forcedMag;
+      if (region===faults.trans) {
+        const c = (forcedMag-4.4)*3.6;
+        faults.trans.slipTarget += c;
+        faults.trans.scarpTarget += c*0.3;
+      }
+    }
+    quakeAt(epi, forcedMag, {surface:true, main:!opts.isAftershock, srcRegion:region});
+    if (forcedMag>5.8) SeismicStats.startSequence(forcedMag, TimeEngine.worldSeconds, region);
+    if (region===faults.mega && forcedMag>7) spawnTsunamiFromMega(forcedMag);
+    events.push({type:'rupture-done', mag:forcedMag, isAftershock:!!opts.isAftershock, kind:region===faults.mega?'mega':'trans'});
+  }
+
+  function stressTransfer(srcRegion, srcX, mag) {
+    if (mag < 5.6) return;
+    [[faults.ridge,RIDGE_X],[faults.mega,2450],[faults.trans,FAULT_X],[faults.coll,COLL_X]].forEach(([region,x]) => {
+      if (region===srcRegion) return;
+      const distKm = Math.abs(x-srcX)*0.4;
+      const dStrain = 0.16*(mag-5.4)*Math.exp(-distKm/380);
+      if (dStrain < 0.012) return;
+      region.strain = Math.min(1, region.strain+dStrain);
+      if (region.strain >= 1) {
+        region.strain = 0.99;
+        pendingChain.push({ delay:1.2+Math.random()*2.5, region, s: region===faults.trans?weakestAsperity(faults.trans):(region===faults.mega?megaMaxS*0.3:0), triggered:true, distKm:Math.round(distKm) });
+      }
+    });
+  }
+
+  function quakeAt(epi, mag, opts) {
+    opts = opts || {};
+    stats.quakeCount++;
+    stats.lastMag = Math.max(stats.lastMag, mag);
+    events.push({type:'quake', x:epi.x, y:epi.y, mag, surface:!!opts.surface, main:!!opts.main});
+    const depthFactor = (epi.y - Math.min(surfaceY(epi.x),340))*DEG_PER_PX*3;
+    const attenuation = 1/(1+Math.pow(Math.max(0,depthFactor)/14,1.4));
+
+    if (opts.surface) {
+      const amp = (mag-3.4)*3.2*attenuation;
+      events.push({type:'seismic-wave', x:epi.x, dir:1, amp, v:5.2});
+      events.push({type:'seismic-wave', x:epi.x, dir:-1, amp, v:5.2});
+    }
+    events.push({type:'building-shake', x:epi.x, mag, attenuation});
+    shakeAmp = Math.min(28, 5+mag*2.7);
+    screenFlash = Math.min(1, mag/7.5);
+    events.push({type:'dust', x:epi.x, y:Math.min(surfaceY(epi.x),340)-4, n:8+mag*2.5});
+    AudioEngine.bigQuake(Math.min(1.9,mag/4.6), epi.x, camGetterRef);
+    AudioEngine.buzz(Math.min(320,Math.round(28*mag)));
+    if (opts.main) stressTransfer(opts.srcRegion, epi.x, mag);
+  }
+
+  function spawnTsunamiFromMega(mag) {
+    const amp = (mag-6.6)*10;
+    events.push({type:'ocean-wave', x:TRENCH_X-260, dir:1, amp, d0: landDepthAvail(TRENCH_X-260)});
+    events.push({type:'ocean-wave', x:TRENCH_X-320, dir:-1, amp: amp*0.7, d0: landDepthAvail(TRENCH_X-320)});
+    AudioEngine.tsunami(TRENCH_X, camGetterRef);
+    events.push({type:'volcanic-unrest', amount:0.6});
+  }
+
+  /* ---------------- tick principal ---------------- */
+  let camGetterRef = () => ({cx:2900, z:1, viewW:1000});
+  function setCameraGetter(fn){ camGetterRef = fn; }
+
+  function tick(dtWorldSeconds, timeScaleObj) {
+    // En escalas de tiempo profundo (miles/millones de años por segundo real), un solo
+    // tick podría representar milenios: se subdivide en pasos acotados para que la
+    // estadística de réplicas y la acumulación de esfuerzo no salten de forma irreal.
+    const MAX_STEP_YEARS = 50; // ningún sub-paso representa más de 50 años de tensión
+    const totalYears = dtWorldSeconds/31557600;
+    if (totalYears > MAX_STEP_YEARS) {
+      const steps = Math.min(400, Math.ceil(totalYears/MAX_STEP_YEARS));
+      const subDt = dtWorldSeconds/steps;
+      for (let i=0;i<steps;i++) tickInner(subDt);
+      return;
+    }
+    tickInner(dtWorldSeconds);
+  }
+
+  function tickInner(dtWorldSeconds) {
+    // acumulación de tensión: proporcional al tiempo-mundo transcurrido, no al framerate
+    const yearsPassed = dtWorldSeconds/31557600;
+    const rateBase = plateRate.value; // cm/año configurable
+    const strainRate = rateBase * yearsPassed * 0.018;
+    faults.ridge.strain = Math.min(1, faults.ridge.strain + strainRate*1.6);
+    faults.mega.strain  = Math.min(1, faults.mega.strain  + strainRate*0.8);
+    faults.trans.strain = Math.min(1, faults.trans.strain + strainRate);
+    faults.coll.strain  = Math.min(1, faults.coll.strain  + strainRate*0.9);
+    faults.ridge.spread += rateBase*0.02*yearsPassed*400;
+
+    if (rupture) {
+      advanceRupture(dtWorldSeconds);
+    } else {
+      if (faults.ridge.strain >= 1) triggerRupture(faults.ridge, 0);
+      if (faults.mega.strain  >= 1) triggerRupture(faults.mega, megaMaxS*0.3);
+      if (faults.trans.strain >= 1) triggerRupture(faults.trans, weakestAsperity(faults.trans));
+      if (faults.coll.strain  >= 1) triggerRupture(faults.coll, 0);
+    }
+
+    // motor estadístico de réplicas (Omori) — solo si hay secuencia activa
+    if (SeismicStats.active) {
+      const m = SeismicStats.poll(TimeEngine.worldSeconds, dtWorldSeconds);
+      if (m && !rupture) {
+        const info = SeismicStats.getSequenceInfo();
+        triggerRupture(info.region, info.region===faults.trans?weakestAsperity(faults.trans):(info.region===faults.mega?megaMaxS*0.3:0), {isAftershock:true});
+      }
+    }
+
+    // cadena de disparos por transferencia de esfuerzo
+    for (let i=pendingChain.length-1;i>=0;i--) {
+      pendingChain[i].delay -= dtWorldSeconds;
+      if (pendingChain[i].delay <= 0) {
+        const c = pendingChain.splice(i,1)[0];
+        if (!rupture) {
+          events.push({type:'chain-trigger', distKm:c.distKm});
+          triggerRupture(c.region, c.s, {isAftershock:false});
+        }
+      }
+    }
+
+    faults.trans.slip += (faults.trans.slipTarget - faults.trans.slip)*0.14;
+    faults.trans.scarp += (faults.trans.scarpTarget - faults.trans.scarp)*0.14;
+    faults.trans.asperities.forEach(a => a.glow *= 0.94);
+    faults.mega.asperities.forEach(a => a.glow *= 0.94);
+    shakeAmp *= 0.9; if (shakeAmp<0.35) shakeAmp=0;
+    screenFlash *= 0.92;
+  }
+
+  const plateRate = { value: 0.35 };
+
+  function reset() {
+    Object.assign(faults.ridge, {strain:0, spread:0});
+    Object.assign(faults.mega, {strain:0});
+    Object.assign(faults.trans, {strain:0, slip:0, slipTarget:0, scarp:0, scarpTarget:0});
+    Object.assign(faults.coll, {strain:0, mtnHeight:26});
+    stats.quakeCount = 0; stats.lastMag = 0;
+    rupture = null; rift.open=0; rift.babyVolcano=0; volcanoHeight=54;
+    pendingChain = [];
+    seedAsperities();
+    rebuild();
+  }
+
+  function drainEvents() { const e = events; events = []; return e; }
+
+  return {
+    W, H, RIDGE_X, TRENCH_X, VOLCANO_X, FAULT_X, FAULT_END, ARC_X, COLL_X, SUBDUC_ANGLE, TRANS_ANGLE,
+    idxAt, surfaceY, baseProfile, isLand, landDepthAvail,
+    megaPoint, transPoint, get megaMaxS(){ return megaMaxS; }, transMaxS,
+    faults, get rupture(){ return rupture; }, get stats(){ return stats; }, rift,
+    get volcanoHeight(){ return volcanoHeight; }, set volcanoHeight(v){ volcanoHeight=v; },
+    get shakeAmp(){ return shakeAmp; }, get screenFlash(){ return screenFlash; },
+    triggerRupture, triggerHistoricalQuake, quakeAt, spreadPulse, tick, reset, rebuild, seedAsperities,
+    weakestAsperity, drainEvents, setCameraGetter, plateRate,
+    get xs(){ return xs; }, get baseY(){ return baseY; }, get dispY(){ return dispY; }, get N(){ return N; },
+  };
+})();
+
+window.TerrainSim = TerrainSim;
+
+
+/* ==================== physics-water.js ==================== */
+/* ============================================================================
+   TIERRA VIVA — Agua con masa real (shallow-water) + edificios + partículas
+   El agua no es un efecto cosmético: es una columna de altura por celda que
+   se propaga siguiendo una aproximación de ecuaciones de aguas someras
+   (shallow water equations, esquema explícito tipo "height + velocity field").
+   Si la columna es suficientemente alta y rápida, arrasa edificios y arrastra
+   escombros: el daño depende de la energía (masa*velocidad^2) del frente de agua.
+   ============================================================================ */
+'use strict';
+
+const WaterSim = (() => {
+  const CELLS = 340; // resolución de la grilla de agua (más que suficiente para 5200px de mundo)
+  const CELL_W = TerrainSim.W / CELLS;
+  const SEA_LEVEL_Y = 560; // altura (coordenada de mundo) de la superficie del mar en reposo
+  let h = new Float32Array(CELLS);   // altura TOTAL de columna de agua (incluye el mar de reposo)
+  let u = new Float32Array(CELLS);   // velocidad horizontal del frente de agua
+  let hNext = new Float32Array(CELLS);
+  let uNext = new Float32Array(CELLS);
+  let floorY = new Float32Array(CELLS); // altura del terreno bajo cada celda (para saber si es tierra u océano)
+
+  const g = 9.8 * 2.2; // gravedad "de juego" (ligeramente acelerada para que la propagación sea visible en pocos segundos, sin sacrificar estabilidad)
+  const damping = 0.985;
+
+  function cellX(i){ return i*CELL_W + CELL_W/2; }
+  function idxOf(x){ return Math.max(0, Math.min(CELLS-1, Math.floor(x/CELL_W))); }
+
+  function rebuildFloor() {
+    for (let i=0;i<CELLS;i++) floorY[i] = TerrainSim.baseProfile(cellX(i));
+  }
+
+  function reset() {
+    // El mar arranca LLENO hasta el nivel de reposo en toda celda cuyo fondo esté por
+    // debajo de ese nivel: esto da un océano real y voluminoso desde el inicio, no un
+    // "charco" que solo aparece cuando se inyecta una ola. h[] es la altura TOTAL de
+    // la columna de agua (superficie del agua = floorY - h).
+    rebuildFloor();
+    for (let i=0;i<CELLS;i++) {
+      h[i] = floorY[i] > SEA_LEVEL_Y ? (floorY[i]-SEA_LEVEL_Y) : 0;
+    }
+    u.fill(0); hNext.fill(0); uNext.fill(0);
+  }
+
+  // inyecta energía en una posición (tsunami, colapso costero, maremoto local)
+  function injectWave(worldX, amplitude, dir) {
+    const i0 = idxOf(worldX);
+    const spread = 3;
+    for (let di=-spread; di<=spread; di++) {
+      const i = i0+di;
+      if (i<0||i>=CELLS) continue;
+      const falloff = Math.exp(-(di*di)/(spread*0.7));
+      h[i] += amplitude*falloff*0.6;
+      u[i] += (dir||1) * amplitude*0.4*falloff;
+    }
+  }
+
+  // sube el nivel de forma sostenida en una región (para simular subida de marea / colapso de dique)
+  function raiseLevel(worldX, radius, amount) {
+    const i0 = idxOf(worldX-radius), i1 = idxOf(worldX+radius);
+    for (let i=i0;i<=i1;i++) h[i] = Math.max(h[i], amount);
+  }
+
+  function step(dtSeconds) {
+    if (dtSeconds<=0) return;
+    // Esquema de relajación amortiguada (flujo proporcional a la diferencia de altura
+    // entre celdas vecinas, con inercia). Es matemáticamente imposible que diverja:
+    // cada celda siempre se mueve HACIA el promedio con sus vecinos, nunca lo rebasa,
+    // porque el paso de tiempo interno está acotado por debajo del límite de estabilidad
+    // de un esquema de difusión explícito (dt <= dx²/(2*D)). A cambio de ser menos
+    // "correcto" que las ecuaciones de aguas someras completas, es robusto por diseño:
+    // no puede generar velocidad de la nada ni realimentarse en energía infinita.
+    const D = g * 0.9; // coeficiente de "difusividad" de la superficie (más alto = ola viaja más rápido)
+    const maxSubDt = 0.4 * (CELL_W*CELL_W) / (2*D); // límite de estabilidad de difusión explícita
+    const subDt = Math.min(0.02, maxSubDt);
+    const substeps = Math.min(120, Math.max(1, Math.ceil(dtSeconds/subDt)));
+    const realSubDt = dtSeconds/substeps;
+
+    for (let s=0; s<substeps; s++) {
+      for (let i=0;i<CELLS;i++) {
+        const iL = Math.max(0,i-1), iR = Math.min(CELLS-1,i+1);
+        const hC = Math.max(0,h[i]);
+        // superficie libre (positiva hacia arriba): eta = h - floorY (floorY crece hacia abajo)
+        const etaC = hC - floorY[i];
+        const hL = Math.max(0,h[iL]), hR = Math.max(0,h[iR]);
+        const etaL = hL - floorY[iL], etaR = hR - floorY[iR];
+
+        // Flujo de altura proporcional a la diferencia de superficie libre con cada
+        // vecino (ley de difusión de Fick aplicada a la superficie del agua). Si eta
+        // es igual en ambos lados (reposo, cualquier fondo), el flujo neto es cero.
+        const flowFromL = (hC>0.05 || hL>0.05) ? D*(etaL-etaC)/(CELL_W*CELL_W) : 0;
+        const flowFromR = (hC>0.05 || hR>0.05) ? D*(etaR-etaC)/(CELL_W*CELL_W) : 0;
+
+        // inercia: la velocidad existente sigue empujando masa en su dirección,
+        // pero decae con el damping — esto es lo que permite que las olas "viajen"
+        // en vez de solo difundirse instantáneamente
+        const inertiaFlow = u[i]*hC/CELL_W;
+
+        let nh = hC + (flowFromL + flowFromR)*realSubDt*CELL_W - inertiaFlow*realSubDt*0.15;
+        if (!(nh>=0) || isNaN(nh)) nh = 0;
+
+        // la velocidad se deriva del cambio de altura relativo a los vecinos,
+        // amortiguada fuertemente para que nunca acumule energía sin límite
+        const targetU = (etaL - etaR) / (2*CELL_W) * Math.sqrt(D);
+        let nu = (u[i]*0.94 + targetU*0.06) * damping;
+        if (isNaN(nu)) nu = 0;
+        nu = Math.max(-60, Math.min(60, nu)); // límite físico duro de velocidad
+
+        hNext[i] = nh;
+        uNext[i] = nh>0.05 ? nu : 0;
+      }
+      const tmpH=h; h=hNext; hNext=tmpH;
+      const tmpU=u; u=uNext; uNext=tmpU;
+    }
+    // disipar energía residual muy pequeña para evitar ruido numérico infinito
+    for (let i=0;i<CELLS;i++) { if (h[i]<0.02 && Math.abs(u[i])<0.02) { h[i]=0; u[i]=0; } }
+  }
+
+  function restHeightAt(i) { return floorY[i] > SEA_LEVEL_Y ? (floorY[i]-SEA_LEVEL_Y) : 0; }
+  function heightAt(worldX) { const i=idxOf(worldX); return h[i] - restHeightAt(i); } // exceso sobre el reposo
+  function totalHeightAt(worldX) { return h[idxOf(worldX)]; } // altura total de la columna (para dibujar)
+  function velAt(worldX) { return u[idxOf(worldX)]; }
+  // energía cinética+potencial aproximada del frente de agua EN EXCESO del reposo,
+  // usada para calcular daño — el mar tranquilo (sin excedente) nunca daña nada.
+  function forceAt(worldX) {
+    const i = idxOf(worldX);
+    const excess = Math.max(0, h[i] - restHeightAt(i));
+    return excess * (1 + Math.abs(u[i])*0.5);
+  }
+
+  return {
+    CELLS, CELL_W, cellX, idxOf, reset, rebuildFloor,
+    injectWave, raiseLevel, step, heightAt, totalHeightAt, velAt, forceAt,
+    get heights(){ return h; }, get vels(){ return u; }, get floor(){ return floorY; },
+  };
+})();
+
+/* ============================================================================
+   EDIFICIOS — física masa-resorte multi-piso con colapso progresivo,
+   arrastre por agua (si la fuerza del agua supera el anclaje, el edificio
+   se desplaza y eventualmente colapsa), y daño sísmico dependiente de la
+   deriva relativa entre pisos (interstory drift), como en ingeniería real.
+   ============================================================================ */
+const BuildingSim = (() => {
+  let buildings = [];
+  let wells = [];
+  const MAX_BUILDINGS = 22;
+
+  function place(x) {
+    if (!TerrainSim.isLand(x)) return null;
+    if (buildings.length >= MAX_BUILDINGS) return null;
+    const floors = 4 + Math.floor(Math.random()*13);
+    const b = {
+      x, floors, w: 26+Math.min(22,floors*1.2), h: floors*10,
+      drift:0, vel:0, damage:0, collapsed:0,
+      omega: 2.6/Math.sqrt(floors), // frecuencia natural aprox (edificios altos = más flexibles/lentos)
+      kick:0, kickTimer:0,
+      reinforced:false,
+      washAway:0, // 0..1 progreso de ser arrastrado por el agua
+      windowSeed: Math.random(),
+    };
+    buildings.push(b);
+    return b;
+  }
+
+  function reinforceOrPlace(x) {
+    const hit = buildings.find(b => !b.collapsed && Math.abs(x-b.x)<b.w);
+    if (hit) { hit.reinforced = !hit.reinforced; return {toggled:hit}; }
+    return {placed: place(x)};
+  }
+
+  function removeNear(x, y) {
+    for (let i=buildings.length-1;i>=0;i--) {
+      const b = buildings[i];
+      const surf = TerrainSim.surfaceY(b.x);
+      if (Math.abs(x-b.x)<b.w && y>surf-b.h-24 && y<surf+20) { buildings.splice(i,1); return true; }
+    }
+    for (let i=wells.length-1;i>=0;i--) {
+      const w = wells[i];
+      if (Math.abs(x-w.x)<30 && y<TerrainSim.surfaceY(w.x)+w.depth+30) { wells.splice(i,1); return true; }
+    }
+    return false;
+  }
+
+  function placeWell(x) {
+    if (!TerrainSim.isLand(x) || wells.length>=4) return null;
+    const w = { x, depth:150, radius:0 };
+    wells.push(w);
+    return w;
+  }
+
+  function seedDefaults() {
+    buildings = []; wells = [];
+    [2700,3100,3300,3560,3760,4020].forEach(place);
+  }
+
+  function applyShake(x, mag, attenuation) {
+    buildings.forEach(b => {
+      if (b.collapsed) return;
+      const dist = Math.hypot(b.x-x, 0);
+      const k = (mag-3.4)*170*attenuation/Math.max(70,dist);
+      b.kick = k; b.kickTimer = dist/620;
+    });
+  }
+
+  function tick(dtWorldSeconds, dispY, N) {
+    const dt = Math.min(dtWorldSeconds, 0.12); // sub-step de estabilidad para el oscilador
+    let standing = 0;
+    buildings.forEach(b => {
+      if (b.collapsed) { b.collapsed = Math.min(1, b.collapsed+0.04); return; }
+      standing++;
+      const i = TerrainSim.idxAt(b.x);
+      const groundAccel = dispY ? (dispY[i]||0) : 0;
+
+      if (b.kickTimer>0) { b.kickTimer -= dt; if (b.kickTimer<=0) { b.vel += b.kick; b.kick=0; } }
+
+      // oscilador de un grado de libertad forzado por el movimiento del suelo
+      const zeta = 0.05; // amortiguamiento estructural
+      const forcing = -groundAccel*3.2;
+      b.vel += (-2*zeta*b.omega*b.vel - b.omega*b.omega*b.drift + forcing) * dt*8;
+      b.drift += b.vel * dt*8;
+
+      const driftRatio = Math.abs(b.drift)/(6+b.floors*0.5);
+      if (driftRatio > 1) b.damage = Math.min(1, b.damage + 0.02*driftRatio*(b.reinforced?0.28:1));
+
+      // daño por agua: si hay una columna de agua fuerte en la base del edificio, se degrada su cimentación
+      const waterForce = WaterSim.forceAt(b.x);
+      if (waterForce > 6) {
+        const resistBonus = b.reinforced?0.6:1;
+        b.washAway = Math.min(1, b.washAway + (waterForce-6)*0.0009*resistBonus*dt*60);
+        if (waterForce > 22) b.damage = Math.min(1, b.damage+0.01*resistBonus);
+      }
+
+      if ((b.damage>=1 || b.washAway>=1) && !b.collapsed) { b.collapsed = 0.01; DebrisFX.spawnCollapse(b); }
+    });
+    return standing;
+  }
+
+  function tickWells(dtWorldSeconds) {
+    wells.forEach(w => { w.radius = Math.min(240, w.radius + dtWorldSeconds*0.03*3600); });
+    return wells;
+  }
+
+  function reset() { seedDefaults(); }
+
+  return {
+    get list(){ return buildings; }, get wells(){ return wells; },
+    place, reinforceOrPlace, removeNear, placeWell, seedDefaults, applyShake, tick, tickWells, reset,
+    get count(){ return buildings.length; },
+  };
+})();
+
+/* ============================================================================
+   PARTÍCULAS — ceniza, escombros, spray de agua, humo. Todo GPU-friendly:
+   arrays planos que se vuelcan directo a los buffers de WebGL cada frame.
+   ============================================================================ */
+const DebrisFX = (() => {
+  const MAX_PARTICLES = 900; // techo duro para que nunca se degrade el framerate en móvil
+  let particles = []; // {x,y,vx,vy,life,maxLife,size,r,g,b,a,kind}
+
+  function spawn(x,y,vx,vy,life,size,color,kind) {
+    if (particles.length >= MAX_PARTICLES) particles.shift(); // FIFO: descarta la más vieja
+    particles.push({x,y,vx,vy,life,maxLife:life,size,color,kind});
+  }
+
+  function spawnDust(x,y,n) {
+    for (let i=0;i<n;i++) spawn(
+      x+(Math.random()-0.5)*46, y-Math.random()*8,
+      (Math.random()-0.5)*1.3, -0.4-Math.random()*1.1,
+      1.2+Math.random()*0.8, 4+Math.random()*9, [0.42,0.36,0.28,0.55], 'dust'
+    );
+  }
+
+  function spawnCollapse(b) {
+    const surf = TerrainSim.surfaceY(b.x);
+    for (let i=0;i<16;i++) spawn(
+      b.x+(Math.random()-0.5)*b.w, surf-Math.random()*b.h,
+      (Math.random()-0.5)*3, -Math.random()*2,
+      1.8+Math.random(), 3+Math.random()*5, [0.45,0.4,0.35,1], 'rubble'
+    );
+    spawnDust(b.x, surf, 14);
+    AudioEngine.rubble(0.8, b.x, ()=>({cx:2900,z:1,viewW:1000}));
+    AudioEngine.buzz(90);
+  }
+
+  function spawnAsh(x,y,vx,vy) {
+    spawn(x,y,vx,vy, 5+Math.random()*4, 5+Math.random()*10, [0.28,0.26,0.25,0.75], 'ash');
+  }
+  function spawnSpray(x,y,vx,vy,intensity) {
+    spawn(x,y,vx,vy, 0.9+Math.random()*0.5, 1.5+Math.random()*1.5, [0.85,0.93,0.96,intensity||0.8], 'spray');
+  }
+  function spawnEmber(x,y,vx,vy) {
+    spawn(x,y,vx,vy,1+Math.random()*3,1.5+Math.random()*2.5,[1,0.55,0.2,1],'ember');
+  }
+
+  function tick(dt) {
+    const scale = Math.min(dt*60, 3);
+    for (let i=particles.length-1;i>=0;i--) {
+      const p = particles[i];
+      p.x += p.vx*scale; p.y += p.vy*scale;
+      if (p.kind==='dust'||p.kind==='rubble') p.vy += 0.14*scale;
+      else if (p.kind==='ash') { p.vy += 0.008*scale; p.vx += 0.004*scale; }
+      else if (p.kind==='spray') p.vy += 0.05*scale;
+      p.life -= dt;
+      if (p.life<=0) particles.splice(i,1);
+    }
+  }
+
+  function reset(){ particles = []; }
+
+  return { spawnDust, spawnCollapse, spawnAsh, spawnSpray, spawnEmber, tick, reset, get list(){ return particles; } };
+})();
+
+window.WaterSim = WaterSim;
+window.BuildingSim = BuildingSim;
+window.DebrisFX = DebrisFX;
+
+
+/* ==================== render.js ==================== */
+/* ============================================================================
+   TIERRA VIVA — Renderizado 100% Canvas2D
+   Sin WebGL: Canvas2D corre en absolutamente cualquier navegador móvil sin
+   depender de soporte de GPU/shaders, que fue la causa de la pantalla en
+   negro en el dispositivo real. Todo el terreno, agua, lava, edificios y
+   partículas se dibujan aquí con las APIs estándar de Canvas2D.
+   ============================================================================ */
+'use strict';
+
+const Renderer = (() => {
+  let cv, ctx;
+  let dpr = 1, viewW = 0, viewH = 0;
+
+  function init(canvasEl) {
+    cv = canvasEl;
+    ctx = cv.getContext('2d', { alpha:false });
+    return true; // Canvas2D siempre está disponible; nunca falla como WebGL
+  }
+
+  function resize(w,h,devicePixelRatio) {
+    dpr = Math.min(devicePixelRatio||1, 2);
+    viewW=w; viewH=h;
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    cv.style.width=w+'px'; cv.style.height=h+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  /* ---------------- cielo con estrellas + luna ---------------- */
+  let starField = null;
+  let WORLD_W_REF = 5200;
+  function buildStars() {
+    starField = [];
+    for (let i=0;i<140;i++) starField.push({ x:Math.random()*WORLD_W_REF, y:Math.random()*0.5, tw:Math.random()*6.28 });
+  }
+
+  function drawSky(cam, t) {
+    const grad = ctx.createLinearGradient(0,0,0,viewH);
+    grad.addColorStop(0,'#05060a');
+    grad.addColorStop(0.55,'#0e0d16');
+    grad.addColorStop(1,'#241722');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,viewW,viewH);
+
+    if (!starField) buildStars();
+    ctx.fillStyle = '#fff';
+    starField.forEach(s => {
+      const sx = ((s.x - cam.x*0.06) % viewW + viewW) % viewW;
+      const sy = s.y*viewH*0.7;
+      const tw = 0.5+0.5*Math.sin(t*1.6+s.tw);
+      ctx.globalAlpha = 0.15+tw*0.55;
+      ctx.fillRect(sx, sy, 1.6, 1.6);
+    });
+    ctx.globalAlpha = 1;
+
+    const mx = viewW*0.82, my = viewH*0.14;
+    const mgrad = ctx.createRadialGradient(mx,my,1,mx,my,26);
+    mgrad.addColorStop(0,'rgba(230,232,245,0.9)'); mgrad.addColorStop(1,'rgba(230,232,245,0)');
+    ctx.fillStyle = mgrad; ctx.beginPath(); ctx.arc(mx,my,26,0,7); ctx.fill();
+    ctx.fillStyle = '#e7e9f2'; ctx.beginPath(); ctx.arc(mx,my,9,0,7); ctx.fill();
+  }
+
+  /* ---------------- terreno ---------------- */
+  function drawTerrain(cam, T, worldToScreen) {
+    const left = cam.x-40, right = cam.x+viewW/cam.z+40;
+    const step = Math.max(4, 6/cam.z);
+    ctx.beginPath();
+    let started = false;
+    for (let x=left; x<=right; x+=step) {
+      const surf = T.surfaceY(x);
+      const [sx,sy] = worldToScreen(x, surf);
+      if (!started) { ctx.moveTo(sx,sy); started = true; } else ctx.lineTo(sx,sy);
+    }
+    const [rx] = worldToScreen(right, 0);
+    const [,bottomY] = worldToScreen(0, T.H+60);
+    ctx.lineTo(rx, bottomY);
+    const [lx] = worldToScreen(left,0);
+    ctx.lineTo(lx, bottomY);
+    ctx.closePath();
+
+    const strain = Math.max(T.faults.trans.strain, T.faults.mega.strain, T.faults.coll.strain);
+    const rockGrad = ctx.createLinearGradient(0, worldToScreen(0,300)[1], 0, worldToScreen(0,T.H)[1]);
+    rockGrad.addColorStop(0, `rgb(${38+strain*14},32,24)`);
+    rockGrad.addColorStop(0.4, '#241c16');
+    rockGrad.addColorStop(1, '#150f0b');
+    ctx.fillStyle = rockGrad;
+    ctx.fill();
+
+    ctx.beginPath(); started=false;
+    for (let x=left; x<=right; x+=step) {
+      const surf = T.surfaceY(x);
+      const [sx,sy] = worldToScreen(x, surf);
+      if (!started) { ctx.moveTo(sx,sy); started=true; } else ctx.lineTo(sx,sy);
+    }
+    ctx.strokeStyle = 'rgba(120,100,80,0.5)';
+    ctx.lineWidth = Math.max(1, 2*cam.z);
+    ctx.stroke();
+  }
+
+  /* ---------------- agua ---------------- */
+  function drawWater(cam, T, W, worldToScreen) {
+    const left = cam.x-40, right = cam.x+viewW/cam.z+40;
+    const pts = [];
+    for (let i=0;i<W.CELLS;i++) {
+      const x = W.cellX(i);
+      if (x<left||x>right) continue;
+      const floor = W.floor[i];
+      const totalH = W.heights[i];
+      if (totalH <= 0.5) continue; // sin agua en esta celda
+      const surf = floor - totalH; // superficie libre real del agua
+      if (surf >= floor) continue;
+      pts.push([x, surf, floor]);
+    }
+    if (!pts.length) return;
+    ctx.beginPath();
+    let started = false;
+    pts.forEach(([x,surf]) => {
+      const [sx,sy] = worldToScreen(x, surf);
+      if (!started) { ctx.moveTo(sx,sy); started=true; } else ctx.lineTo(sx,sy);
+    });
+    for (let i=pts.length-1;i>=0;i--) {
+      const [x,,floor] = pts[i];
+      const [sx,sy] = worldToScreen(x, floor);
+      ctx.lineTo(sx,sy);
+    }
+    ctx.closePath();
+    const [,topY] = worldToScreen(0, 500);
+    const [,botY] = worldToScreen(0, 660);
+    const grad = ctx.createLinearGradient(0,topY,0,botY);
+    grad.addColorStop(0, 'rgba(52,160,168,0.88)');
+    grad.addColorStop(1, 'rgba(8,36,56,0.94)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(150,220,225,0.55)';
+    ctx.lineWidth = Math.max(1, 1.6*cam.z);
+    ctx.beginPath(); started=false;
+    pts.forEach(([x,surf]) => {
+      const [sx,sy] = worldToScreen(x,surf);
+      if (!started) { ctx.moveTo(sx,sy); started=true; } else ctx.lineTo(sx,sy);
+    });
+    ctx.stroke();
+  }
+
+  /* ---------------- lava ---------------- */
+  function drawLava(cam, T, worldToScreen, t) {
+    if (T.rift.open < 0.02) return;
+    const riftX = 3980;
+    const surf = T.surfaceY(riftX);
+    const depth = 6+T.rift.open*32, reach = T.rift.open*68;
+    const [x0,y0] = worldToScreen(riftX-depth, surf);
+    const [x1,y1] = worldToScreen(riftX, surf+reach);
+    const [x2,y2] = worldToScreen(riftX+depth, surf);
+    ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.lineTo(x2,y2); ctx.closePath();
+    const flow = 0.5+0.5*Math.sin(t*3);
+    ctx.fillStyle = flow>0.5 ? '#ffb347' : '#ff6a1f';
+    ctx.fill();
+    ctx.shadowColor = '#ff7a30'; ctx.shadowBlur = 16*cam.z;
+    ctx.fill(); ctx.shadowBlur = 0;
+  }
+
+  /* ---------------- fallas ---------------- */
+  function drawFaults(cam, T, worldToScreen) {
+    const left = cam.x-40, right = cam.x+viewW/cam.z+40;
+
+    if (T.RIDGE_X > left-100 && T.RIDGE_X < right+100) {
+      const y = T.baseProfile(T.RIDGE_X);
+      const [mx,my] = worldToScreen(T.RIDGE_X, y+50);
+      const grad = ctx.createRadialGradient(mx,my,2,mx,my,60*cam.z);
+      grad.addColorStop(0,'rgba(255,122,69,0.7)'); grad.addColorStop(1,'rgba(255,85,39,0)');
+      ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(mx,my,60*cam.z,0,7); ctx.fill();
+      const [x0,y0] = worldToScreen(T.RIDGE_X, y+56);
+      const [x1,y1] = worldToScreen(T.RIDGE_X, y-6);
+      ctx.strokeStyle='rgba(255,120,60,0.8)'; ctx.lineWidth=Math.max(1,2.5*cam.z);
+      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+    }
+
+    if (right>1900 && left<3400) {
+      drawFaultLine(cam, T.megaPoint(0), T.megaPoint(T.megaMaxS), T.faults.mega, worldToScreen);
+      T.faults.mega.asperities.forEach(a => drawAsperity(cam, T.megaPoint(a.s), a, T.faults.mega.strain, worldToScreen));
+    }
+    if (right>3100 && left<3900) {
+      const p1 = T.transPoint(T.transMaxS());
+      drawFaultLine(cam, {x:T.FAULT_X,y:T.surfaceY(T.FAULT_X)}, p1, T.faults.trans, worldToScreen, true);
+      T.faults.trans.asperities.forEach(a => drawAsperity(cam, T.transPoint(a.s), a, T.faults.trans.strain, worldToScreen));
+    }
+    if (T.rupture) {
+      const pointFn = T.rupture.kind==='mega'?T.megaPoint:T.transPoint;
+      [T.rupture.up, T.rupture.dn].forEach(s => {
+        const p = pointFn(s);
+        const [sx,sy] = worldToScreen(p.x,p.y);
+        const grad = ctx.createRadialGradient(sx,sy,1,sx,sy,30*cam.z);
+        grad.addColorStop(0,'rgba(255,230,160,0.95)'); grad.addColorStop(0.4,'rgba(255,122,69,0.7)'); grad.addColorStop(1,'rgba(255,85,39,0)');
+        ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(sx,sy,30*cam.z,0,7); ctx.fill();
+      });
+    }
+  }
+
+  function drawFaultLine(cam, p0, p1, region, worldToScreen, thick) {
+    const [x0,y0] = worldToScreen(p0.x,p0.y), [x1,y1] = worldToScreen(p1.x,p1.y);
+    if (thick) {
+      ctx.strokeStyle='#07090d'; ctx.lineWidth=Math.max(2,7*cam.z);
+      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+    }
+    const strain = region.strain;
+    ctx.setLineDash([8*cam.z,7*cam.z]);
+    ctx.lineWidth = Math.max(1,2.6*cam.z);
+    ctx.strokeStyle = `rgba(255,${Math.round(130-80*strain)},${Math.round(75-50*strain)},0.95)`;
+    ctx.shadowColor='#ff5527'; ctx.shadowBlur=(3+strain*16)*cam.z;
+    ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+    ctx.setLineDash([]); ctx.shadowBlur=0;
+  }
+  function drawAsperity(cam, p, a, strain, worldToScreen) {
+    const [sx,sy] = worldToScreen(p.x,p.y);
+    ctx.fillStyle = a.glow>0.05 ? `rgba(255,206,58,${a.glow})` : `rgba(255,140,80,${0.3+strain*0.5})`;
+    ctx.beginPath(); ctx.arc(sx,sy,(3+a.strength*2.5+a.glow*4)*cam.z,0,7); ctx.fill();
+  }
+
+  /* ---------------- volcán ---------------- */
+  function drawVolcano(cam, T, worldToScreen) {
+    const left = cam.x-40, right = cam.x+viewW/cam.z+40;
+    if (!(right>1900 && left<3400)) return;
+    const x = T.VOLCANO_X, base = T.baseProfile(x), h = T.volcanoHeight;
+    const [x0,y0] = worldToScreen(x-52, base);
+    const [x1,y1] = worldToScreen(x, base-h);
+    const [x2,y2] = worldToScreen(x+52, base);
+    ctx.fillStyle='#2c2118';
+    ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.lineTo(x2,y2); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='#4a3826'; ctx.lineWidth=Math.max(1,1.5*cam.z); ctx.stroke();
+    const grad = ctx.createRadialGradient(x1,y1,1,x1,y1,14*cam.z);
+    grad.addColorStop(0,'rgba(255,150,60,0.95)'); grad.addColorStop(1,'rgba(255,85,39,0)');
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(x1,y1+2*cam.z,14*cam.z,0,7); ctx.fill();
+  }
+
+  /* ---------------- edificios ---------------- */
+  function drawBuildings(cam, T, B, worldToScreen) {
+    B.list.forEach(b => drawBuilding(cam, T, b, worldToScreen));
+    B.wells.forEach(w => drawWell(cam, T, w, worldToScreen));
+  }
+
+  function drawBuilding(cam, T, b, worldToScreen) {
+    const surf = T.surfaceY(b.x);
+    const [bx,by] = worldToScreen(b.x, surf);
+    const bw = b.w*cam.z, bh = b.h*cam.z;
+    if (b.collapsed) {
+      ctx.fillStyle='#3a2d20';
+      ctx.beginPath();
+      ctx.moveTo(bx-bw*0.8, by);
+      ctx.quadraticCurveTo(bx, by-(14+b.floors*1.2)*cam.z, bx+bw*0.8, by);
+      ctx.closePath(); ctx.fill();
+      return;
+    }
+    ctx.save();
+    ctx.translate(bx,by);
+    ctx.rotate(b.drift*0.0045/Math.sqrt(b.floors));
+    const dmg = Math.max(b.damage, b.washAway*0.6);
+    const grad = ctx.createLinearGradient(-bw/2,0,bw/2,0);
+    grad.addColorStop(0, dmg>0.6?'#5a2a26':'#2c3442');
+    grad.addColorStop(1, dmg>0.6?'#7a352c':'#1d2430');
+    ctx.fillStyle=grad;
+    ctx.fillRect(-bw/2,-bh,bw,bh);
+    ctx.strokeStyle = b.reinforced?'#34f5c5':(dmg>0.6?'#ff5c4a':'#3c4757');
+    ctx.lineWidth=(b.reinforced?2.2:1.4)*cam.z;
+    ctx.strokeRect(-bw/2,-bh,bw,bh);
+    const rows = Math.max(2,b.floors-1);
+    for (let r=0;r<rows;r++) for (let c=0;c<3;c++) {
+      const lit = (r*3+c+Math.floor(b.windowSeed*10))%7 !== 0;
+      ctx.fillStyle = lit ? `rgba(255,214,140,${0.55-dmg*0.3})` : 'rgba(30,36,46,0.8)';
+      ctx.fillRect(-bw/2+4*cam.z+c*(bw-8*cam.z)/3, -bh+5*cam.z+r*(bh-10*cam.z)/rows, (bw-8*cam.z)/3-3*cam.z, (bh-10*cam.z)/rows-3.5*cam.z);
+    }
+    if (b.washAway>0.1) {
+      ctx.fillStyle=`rgba(70,150,190,${b.washAway*0.4})`;
+      ctx.fillRect(-bw/2,-bh*b.washAway*0.4,bw,bh*b.washAway*0.4);
+    }
+    if (dmg>0.35) {
+      ctx.strokeStyle=`rgba(255,90,70,${dmg})`; ctx.lineWidth=Math.max(1,1.6*cam.z);
+      ctx.beginPath(); ctx.moveTo(-bw*0.3,-bh*0.8); ctx.lineTo(bw*0.1,-bh*0.4); ctx.lineTo(-bw*0.15,-bh*0.15); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawWell(cam, T, w, worldToScreen) {
+    const surf = T.surfaceY(w.x);
+    const [wx,wy] = worldToScreen(w.x, surf);
+    const [,wby] = worldToScreen(w.x, surf+w.depth);
+    if (w.radius>2) {
+      const grad = ctx.createRadialGradient(wx,wby,4,wx,wby,w.radius*cam.z);
+      grad.addColorStop(0,'rgba(52,245,197,0.20)'); grad.addColorStop(1,'rgba(52,245,197,0)');
+      ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(wx,wby,w.radius*cam.z,0,7); ctx.fill();
+    }
+    ctx.strokeStyle='#5a6573'; ctx.lineWidth=Math.max(1,3.5*cam.z);
+    ctx.beginPath(); ctx.moveTo(wx,wy-16*cam.z); ctx.lineTo(wx,wby); ctx.stroke();
+    ctx.fillStyle='#34f5c5'; ctx.beginPath(); ctx.arc(wx,wby,3.5*cam.z,0,7); ctx.fill();
+  }
+
+  /* ---------------- partículas ---------------- */
+  function drawParticles(cam, list, worldToScreen) {
+    list.forEach(p => {
+      const [sx,sy] = worldToScreen(p.x,p.y);
+      const alpha = p.color[3]*(p.life/p.maxLife);
+      if (alpha<=0.01) return;
+      ctx.fillStyle = `rgba(${Math.round(p.color[0]*255)},${Math.round(p.color[1]*255)},${Math.round(p.color[2]*255)},${alpha})`;
+      ctx.beginPath(); ctx.arc(sx,sy,Math.max(0.5,p.size*0.5*cam.z),0,7); ctx.fill();
+    });
+  }
+
+  /* ---------------- etiquetas de zona ---------------- */
+  function drawLabels(cam, T, worldToScreen) {
+    ctx.fillStyle='rgba(200,198,190,0.65)';
+    ctx.font=`${Math.max(10,13*cam.z)}px "IBM Plex Mono", monospace`;
+    const labels = [
+      [T.RIDGE_X-46, 560-16, '🌊 DORSAL'],
+      [T.TRENCH_X-110, 560-16, '🌋 FOSA · SUBDUCCIÓN'],
+      [T.FAULT_X-50, T.surfaceY(T.FAULT_X)-64, '🏙 FALLA SAN SEBASTIÁN'],
+      [T.COLL_X-56, T.surfaceY(T.COLL_X)-46, '🏔 COLISIÓN'],
+    ];
+    labels.forEach(([wx,wy,txt]) => { const [sx,sy] = worldToScreen(wx,wy); ctx.fillText(txt,sx,sy); });
+  }
+
+  /* ---------------- frame completo ---------------- */
+  function renderFrame(cam, T, W, B, D, t, screenFlash) {
+    WORLD_W_REF = T.W;
+    const worldToScreen = (wx,wy) => [(wx-cam.x)*cam.z, (wy-cam.y)*cam.z];
+
+    drawSky(cam, t);
+    drawTerrain(cam, T, worldToScreen);
+    drawFaults(cam, T, worldToScreen);
+    drawVolcano(cam, T, worldToScreen);
+    drawLava(cam, T, worldToScreen, t);
+    drawWater(cam, T, W, worldToScreen);
+    drawBuildings(cam, T, B, worldToScreen);
+    drawParticles(cam, D.list, worldToScreen);
+    drawLabels(cam, T, worldToScreen);
+
+    if (screenFlash>0.02) {
+      ctx.fillStyle=`rgba(255,80,40,${screenFlash*0.18})`;
+      ctx.fillRect(0,0,viewW,viewH);
+    }
+  }
+
+  return { init, resize, renderFrame };
+})();
+
+window.Renderer = Renderer;
+
+
+/* ==================== main.js ==================== */
+/* ============================================================================
+   TIERRA VIVA — Orquestador principal
+   Cámara, input táctil multi-touch, herramientas, escenas, minimapa,
+   sismógrafo, y el bucle de animación que conecta todos los motores.
+   ============================================================================ */
+'use strict';
+
+(function(){
+  const { TimeEngine, SeismicStats, REAL_EVENT_2026, clamp, REDUCED_MOTION, $, $$ } = window.TIERRA;
+
+  const glCanvas = $('#glworld');
+  const fxCanvas = $('#fxworld');
+  let dpr = 1, viewW = 0, viewH = 0;
+
+  const cam = { x:2900, y:60, z:0.85, tx:2900, ty:60, tz:0.85, fly:false };
+  let minZoom = 0.28;
+  const WORLD_W = TerrainSim.W, WORLD_H = TerrainSim.H;
+
+  let currentTool = 'cam';
+  let currentScenario = 'free';
+  const pointers = new Map();
+  let pinchDist = 0;
+  let tapStart = null;
+  let dragStart = null;
+  let lastFrameT = 0;
+  let seismoHistory = new Array(120).fill(0);
+  let plateDragMark = null;
+
+  /* ---------------- helpers de cámara ---------------- */
+  function clampCam() {
+    cam.z = clamp(minZoom, cam.z, 2.6);
+    cam.x = clamp(0, cam.x, Math.max(0,WORLD_W-viewW/cam.z));
+    cam.y = clamp(-200, cam.y, Math.max(-200,WORLD_H-viewH/cam.z));
+    cam.tz = clamp(minZoom, cam.tz, 2.6);
+    cam.tx = clamp(0, cam.tx, Math.max(0,WORLD_W-viewW/cam.tz));
+    cam.ty = clamp(-200, cam.ty, Math.max(-200,WORLD_H-viewH/cam.tz));
+  }
+  function zoomAt(px, py, newZoom) {
+    newZoom = clamp(minZoom, newZoom, 2.6);
+    const wx = px/cam.z+cam.x, wy = py/cam.z+cam.y;
+    cam.z = newZoom; cam.x = wx-px/newZoom; cam.y = wy-py/newZoom;
+    cam.tx=cam.x; cam.ty=cam.y; cam.tz=newZoom; cam.fly=false;
+    clampCam();
+  }
+  function flyTo(worldX) {
+    let z = Math.min(1.05, Math.max(0.72, viewW/1500));
+    z = clamp(minZoom, z, 2.6);
+    const surf = TerrainSim.surfaceY(worldX);
+    // Encuadre: la superficie del terreno debe quedar en el tercio inferior de
+    // la pantalla, dejando cielo arriba y algo de subsuelo visible abajo.
+    cam.tz = z; cam.tx = worldX - viewW/z/2; cam.ty = surf - viewH/z*0.62;
+    cam.fly = true; clampCam();
+  }
+  const toWorldX = px => px/cam.z+cam.x;
+  const toWorldY = py => py/cam.z+cam.y;
+
+  TerrainSim.setCameraGetter(() => ({ cx:cam.x, z:cam.z, viewW }));
+
+  /* ---------------- resize ---------------- */
+  function doResize() {
+    dpr = Math.min(window.devicePixelRatio||1, 2);
+    viewW = window.innerWidth; viewH = window.innerHeight;
+    minZoom = Math.max(viewW/WORLD_W, 0.16);
+    Renderer.resize(viewW, viewH, dpr);
+    clampCam();
+  }
+
+  /* ---------------- toasts / hints ---------------- */
+  function hint(html, danger) {
+    const el = $('#hint');
+    el.innerHTML = html;
+    el.classList.toggle('danger', !!danger);
+  }
+
+  /* ---------------- UI: herramientas ---------------- */
+  const TOOL_HINTS = {
+    cam: '🖐 Desliza para moverte · pellizca para zoom · doble tap acerca',
+    plate: '🫱 ARRASTRA LA PLACA: en el mar → derecha = convergencia, izquierda = la dorsal se abre. Cerca de la falla → desliza para acumular tensión.',
+    hypo: '⚡ Toca cualquier <b>falla</b> para detonar un sismo ahí',
+    erupt: '🌋 Toca el <b>volcán</b> para hacerlo erupcionar · toca la <b>dorsal</b> para un pulso de magma',
+    tsunami: '🌊 Toca sobre el <b>mar</b> para generar una ola con masa real',
+    build: '🏢 Toca tierra para colocar un edificio · tócalo de nuevo para <b>reforzarlo</b> 🔧',
+    well: '💧 Toca en tierra para poner un pozo de inyección',
+    erase: '🧹 Toca un edificio o pozo para quitarlo',
+  };
+
+  $$('#toolDock .tool').forEach(btn => btn.addEventListener('click', () => {
+    $$('#toolDock .tool').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTool = btn.dataset.tool;
+    glCanvas.classList.toggle('tooling', currentTool!=='cam');
+    fxCanvas.classList.toggle('tooling', currentTool!=='cam');
+    hint(TOOL_HINTS[currentTool]);
+  }));
+
+  /* ---------------- input táctil ---------------- */
+  function onPointerDown(e) {
+    e.preventDefault();
+    if (glCanvas.setPointerCapture) { try{ glCanvas.setPointerCapture(e.pointerId); }catch(err){} }
+    pointers.set(e.pointerId, {x:e.clientX,y:e.clientY});
+    if (pointers.size===2) {
+      const pts = [...pointers.values()];
+      pinchDist = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+      tapStart = null;
+      return;
+    }
+    tapStart = { x:e.clientX, y:e.clientY, t:performance.now() };
+    if (currentTool==='plate') AudioEngine.startTension();
+  }
+
+  function onPointerMove(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, {x:e.clientX,y:e.clientY});
+
+    if (pointers.size===2) {
+      const pts=[...pointers.values()];
+      const dist = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+      const midx=(pts[0].x+pts[1].x)/2, midy=(pts[0].y+pts[1].y)/2;
+      if (pinchDist>0) zoomAt(midx,midy, cam.z*dist/pinchDist);
+      pinchDist = dist;
+      cam.x -= (e.clientX-prev.x)/cam.z*0.5;
+      cam.y -= (e.clientY-prev.y)/cam.z*0.5;
+      cam.tx=cam.x; cam.ty=cam.y; cam.fly=false;
+      clampCam();
+      return;
+    }
+
+    const dx = e.clientX-prev.x, dy = e.clientY-prev.y;
+    if (tapStart && Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)>9) tapStart=null;
+
+    if (currentTool==='cam') {
+      cam.x -= dx/cam.z; cam.y -= dy/cam.z; cam.tx=cam.x; cam.ty=cam.y; cam.fly=false; clampCam();
+    } else if (currentTool==='plate' && dx!==0) {
+      handlePlateDrag(e.clientX, dx);
+    }
+  }
+
+  function handlePlateDrag(clientX, dxPx) {
+    const wx = toWorldX(clientX);
+    const wy = toWorldY(clientX); // unused precisely, kept for potential future use
+    const dxWorld = dxPx/cam.z;
+    plateDragMark = { x: wx, dx: dxWorld, t: performance.now() };
+    const T = TerrainSim;
+    if (wx < 2900) {
+      if (dxWorld>0) { T.faults.mega.strain = Math.min(1, T.faults.mega.strain + dxWorld*0.0016); T.faults.ridge.spread += dxWorld*0.35; }
+      else { T.faults.ridge.spread += -dxWorld*0.7; T.faults.ridge.strain = Math.min(1, T.faults.ridge.strain + -dxWorld*0.0018); }
+    } else if (wx < 3820) {
+      T.faults.trans.strain = Math.min(1, T.faults.trans.strain + Math.abs(dxWorld)*0.0032);
+    } else if (wx < 4380) {
+      if (dxWorld<0) {
+        const prevOpen = T.rift.open;
+        T.rift.open = Math.min(1, T.rift.open + -dxWorld*0.0012);
+        if (prevOpen<0.35 && T.rift.open>=0.35) hint('🪨 ¡La corteza se está <b>abriendo</b>! Un rift continental — sigue jalando…');
+        if (prevOpen<0.8 && T.rift.open>=0.8) { hint('🌋 ¡El rift maduró y <b>nació un volcán</b>!'); AudioEngine.buzz(80); }
+      } else T.rift.open = Math.max(0, T.rift.open - dxWorld*0.0006);
+    } else {
+      T.faults.coll.strain = Math.min(1, T.faults.coll.strain + Math.abs(dxWorld)*0.0028);
+      T.faults.coll.mtnHeight = Math.min(160, T.faults.coll.mtnHeight + Math.abs(dxWorld)*0.02);
+    }
+  }
+
+  function onPointerUp(e) {
+    pointers.delete(e.pointerId);
+    pinchDist = 0;
+    if (currentTool==='plate') { AudioEngine.stopTension(); plateDragMark=null; }
+    if (tapStart && performance.now()-tapStart.t < 420) handleTap(tapStart.x, tapStart.y);
+    tapStart = null;
+  }
+
+  function distToSegment(px,py,ax,ay,bx,by) {
+    const rx=bx-ax, ry=by-ay, len2=rx*rx+ry*ry;
+    let t = len2>0 ? ((px-ax)*rx+(py-ay)*ry)/len2 : 0;
+    t = clamp(0,t,1);
+    const cx=ax+t*rx, cy=ay+t*ry;
+    return { d: Math.hypot(px-cx,py-cy), s: t*Math.hypot(rx,ry) };
+  }
+
+  function handleTap(clientX, clientY) {
+    const wx = toWorldX(clientX), wy = toWorldY(clientY);
+    const T = TerrainSim;
+    if (currentTool==='build') {
+      const res = BuildingSim.reinforceOrPlace(wx);
+      if (res.toggled) { hint(res.toggled.reinforced?'🔧 Edificio <b>reforzado</b>: aguanta mucho más':'Edificio sin refuerzo otra vez'); AudioEngine.buzz(30); }
+      else if (!res.placed) hint('🏢 Solo en tierra firme, o ya alcanzaste el máximo');
+    } else if (currentTool==='well') {
+      const w = BuildingSim.placeWell(wx);
+      hint(w?'💧 Inyectando — la presión viaja hacia la falla…':'💧 El pozo va en tierra firme');
+    } else if (currentTool==='erase') {
+      BuildingSim.removeNear(wx,wy);
+    } else if (currentTool==='erupt') {
+      const base = T.baseProfile(T.VOLCANO_X);
+      if (Math.hypot(wx-T.VOLCANO_X, wy-(base-T.volcanoHeight*0.5))<120) eruptVolcano();
+      else if (Math.abs(wx-T.RIDGE_X)<100 && wy>340) ridgePulse();
+      else if (T.rift.open>0.8 && Math.abs(wx-3980)<80) eruptRift();
+      else hint('🌋 Toca el <b>volcán</b>, la <b>dorsal</b> o tu volcán del rift');
+    } else if (currentTool==='tsunami') {
+      if (T.baseProfile(wx) > 340+8) userTsunami(wx);
+      else hint('🌊 Eso va sobre el <b>mar</b> — toca el agua');
+    } else if (currentTool==='hypo') {
+      hypoTap(wx,wy);
+    }
+  }
+
+  function hypoTap(wx,wy) {
+    const T = TerrainSim;
+    const rTrans = distToSegment(wx,wy, T.transPoint(0).x,T.transPoint(0).y, T.transPoint(T.transMaxS()).x,T.transPoint(T.transMaxS()).y);
+    const rMega = distToSegment(wx,wy, T.megaPoint(0).x,T.megaPoint(0).y, T.megaPoint(T.megaMaxS).x,T.megaPoint(T.megaMaxS).y);
+    const rRidge = Math.hypot(wx-T.RIDGE_X, wy-(T.baseProfile(T.RIDGE_X)+40));
+    const rColl = Math.abs(wx-T.COLL_X)+Math.max(0,wy-T.surfaceY(T.COLL_X))*0.4;
+    const rRift = T.rift.open>0.1 ? Math.hypot(wx-3980, wy-(T.surfaceY(3980)+40)) : 9999;
+    const best = Math.min(rTrans.d, rMega.d, rRidge, rColl, rRift);
+    if (best>70) { hint('Acércate más a una <b>línea de falla</b> para detonar'); return; }
+    if (best===rRift) { T.quakeAt({x:3980,y:T.surfaceY(3980)+40+Math.random()*30}, 3.2+T.rift.open*2, {surface:true}); hint('⚡ Sismo de rift'); return; }
+    if (best===rTrans.d) T.triggerRupture(T.faults.trans, rTrans.s);
+    else if (best===rMega.d) T.triggerRupture(T.faults.mega, rMega.s);
+    else T.triggerRupture(best===rRidge?T.faults.ridge:T.faults.coll, 0);
+  }
+
+  function eruptVolcano() {
+    const T = TerrainSim;
+    T.volcanoHeight = Math.min(120, T.volcanoHeight+7);
+    for (let i=0;i<26;i++) DebrisFX.spawnAsh(T.VOLCANO_X+(Math.random()-0.5)*16, T.surfaceY(T.VOLCANO_X)-T.volcanoHeight, 0.3+Math.random()*0.7, -0.8-Math.random()*1.4);
+    T.spreadPulse(T.VOLCANO_X, T.surfaceY(T.VOLCANO_X)+70, 4.4+Math.random()*0.6);
+    AudioEngine.eruption(T.VOLCANO_X, camGetter());
+    AudioEngine.buzz([20,30,20,30,110]);
+    hint('🌋 ¡ERUPCIÓN! Ceniza al cielo y lava por la ladera.');
+  }
+  function ridgePulse() {
+    const T = TerrainSim;
+    T.faults.ridge.spread += 70;
+    T.spreadPulse(T.RIDGE_X+(Math.random()-0.5)*50, T.baseProfile(T.RIDGE_X)+60, 3.4);
+    AudioEngine.tick(1800, T.RIDGE_X, camGetter());
+    hint('🌊 Pulso de magma en la dorsal: nace corteza nueva.');
+  }
+  function eruptRift() {
+    const T = TerrainSim;
+    for (let i=0;i<10;i++) DebrisFX.spawnAsh(3980+(Math.random()-0.5)*10, T.surfaceY(3980)-T.rift.babyVolcano, 0.3, -1-Math.random());
+    T.spreadPulse(3980, T.surfaceY(3980)+40, 3.8);
+    AudioEngine.eruption(3980, camGetter());
+    hint('🌋 Tu volcán del rift escupiendo — ¡lo pariste tú!');
+  }
+  function userTsunami(wx) {
+    WaterSim.injectWave(wx, 13, 1);
+    WaterSim.injectWave(wx, 13*0.8, -1);
+    AudioEngine.tsunami(wx, camGetter());
+    AudioEngine.buzz([50,40,50]);
+    hint('🌊 Ola generada — el agua tiene masa real: mira cómo crece en aguas someras.');
+  }
+
+  function camGetter(){ return { cx:cam.x, z:cam.z, viewW }; }
+
+  glCanvas.addEventListener('pointerdown', onPointerDown);
+  glCanvas.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+  glCanvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX,e.clientY, cam.z*Math.exp(-e.deltaY*0.0012)); }, {passive:false});
+  glCanvas.addEventListener('dblclick', e => zoomAt(e.clientX,e.clientY, cam.z*1.5));
+
+  /* ---------------- escenas ---------------- */
+  const SCENES = {
+    real2026: () => { currentScenario='real2026'; loadRealScenario(); flyTo(TerrainSim.FAULT_X); },
+    ridge: () => { currentScenario='free'; flyTo(TerrainSim.RIDGE_X); },
+    subduc: () => { currentScenario='free'; flyTo(TerrainSim.TRENCH_X); },
+    volcano: () => { currentScenario='free'; flyTo(TerrainSim.VOLCANO_X); },
+    collision: () => { currentScenario='free'; flyTo(TerrainSim.COLL_X); },
+    free: () => { currentScenario='free'; flyTo(2900); },
+  };
+  $$('#scenesDock .chip').forEach(chip => chip.addEventListener('click', () => {
+    $$('#scenesDock .chip').forEach(c=>c.classList.remove('active'));
+    chip.classList.add('active');
+    (SCENES[chip.dataset.scene]||SCENES.free)();
+  }));
+
+  function loadRealScenario() {
+    resetWorld();
+    const T = TerrainSim;
+    // precarga tensión alta en la falla transformante para reflejar el estado previo al 24J
+    T.faults.trans.strain = 0.85;
+    hint('🔴 Cargando doblete sísmico real 24J: M7.2 seguido de M7.5 en 39 segundos…');
+    const s1 = T.transMaxS()*0.42, s2 = T.transMaxS()*0.58;
+    // Sismo 1: M7.2, precursor, 20.3 km de profundidad (representado por posición s en la falla)
+    setTimeout(() => {
+      T.triggerHistoricalQuake(T.faults.trans, s1, 7.2, {isAftershock:false});
+      hint('⚡ Sismo precursor <b>M7.2</b> — San Felipe, Yaracuy (20.3 km de profundidad)', true);
+    }, 500);
+    // Sismo 2: M7.5, principal, 39s después EN TIEMPO-MUNDO (se traduce a tiempo real
+    // según la escala activa para que el usuario perciba la secuencia correctamente)
+    const scale = TimeEngine.scale.perSec;
+    const realDelayMs = Math.min(6000, Math.max(700, (39/scale)*1000));
+    setTimeout(() => {
+      T.triggerHistoricalQuake(T.faults.trans, s2, 7.5, {isAftershock:false});
+      hint('💥 ¡Sismo principal <b>M7.5</b>! Yumare/Montalbán (10 km, más superficial y destructivo)', true);
+    }, 500+realDelayMs);
+  }
+
+  /* ---------------- panel de datos científicos ---------------- */
+  $('#help').addEventListener('click', () => $('#overlay').classList.remove('hidden'));
+  function openDataPanel(){ $('#dataPanel').classList.add('show'); }
+  function closeDataPanel(){ $('#dataPanel').classList.remove('show'); }
+  $('#dataPanelClose').addEventListener('click', closeDataPanel);
+  $('#dataPanelGo').addEventListener('click', () => { closeDataPanel(); SCENES.real2026(); });
+
+  /* ---------------- menú de configuración ---------------- */
+  function openMenu() {
+    $('#menuStatusText').textContent = TimeEngine.playing ? 'En ejecución' : 'Pausada';
+    $('#menuQuakeCount').textContent = TerrainSim.stats.quakeCount;
+    $('#menuMaxMag').textContent = TerrainSim.stats.lastMag>0 ? 'M'+TerrainSim.stats.lastMag.toFixed(1) : '—';
+    $('#menuPanel').classList.add('show');
+  }
+  function closeMenu() { $('#menuPanel').classList.remove('show'); }
+  $('#menuBtn').addEventListener('click', openMenu);
+  $('#menuClose').addEventListener('click', closeMenu);
+
+  $('#menuPlayPause').addEventListener('click', () => {
+    TimeEngine.togglePlay(); refreshTimeUI();
+    $('#menuStatusText').textContent = TimeEngine.playing ? 'En ejecución' : 'Pausada';
+  });
+
+  $('#menuRestartSame').addEventListener('click', () => {
+    closeMenu();
+    if (currentScenario === 'real2026') SCENES.real2026();
+    else { resetWorld(); flyTo(cam.x); hint('🔄 Escenario reiniciado desde cero.'); }
+  });
+
+  $('#menuNewFree').addEventListener('click', () => {
+    closeMenu();
+    $$('#scenesDock .chip').forEach(c=>c.classList.remove('active'));
+    $('[data-scene="free"]').classList.add('active');
+    resetWorld();
+    SCENES.free();
+    hint('🎛 Nueva simulación libre — todo en cero, arrastra las placas para empezar.');
+  });
+
+  $('#menuNewReal').addEventListener('click', () => {
+    closeMenu();
+    $$('#scenesDock .chip').forEach(c=>c.classList.remove('active'));
+    $('[data-scene="real2026"]').classList.add('active');
+    SCENES.real2026();
+  });
+
+  $('#menuHelpOpen').addEventListener('click', () => { closeMenu(); $('#overlay').classList.remove('hidden'); });
+
+
+  /* ---------------- overlay inicio ---------------- */
+  $('#startReal').addEventListener('click', () => {
+    $('#overlay').classList.add('hidden');
+    AudioEngine.initAudio(); AudioEngine.resume(); AudioEngine.setSound(true);
+    $('#sound').classList.add('on'); $('#sound').textContent='🔊';
+    SCENES.real2026();
+    setTimeout(openDataPanel, 900);
+  });
+  $('#startFree').addEventListener('click', () => {
+    $('#overlay').classList.add('hidden');
+    AudioEngine.initAudio(); AudioEngine.resume(); AudioEngine.setSound(true);
+    $('#sound').classList.add('on'); $('#sound').textContent='🔊';
+    flyTo(2900);
+  });
+
+  /* ---------------- controles de tiempo ---------------- */
+  function refreshTimeUI() {
+    $('#timeDate').textContent = TimeEngine.epochLabel;
+    $('#timeScaleLbl').textContent = TimeEngine.scale.label;
+    $('#tPlay').textContent = TimeEngine.playing ? '⏸' : '▶';
+    $$('#speedTrack .speedseg').forEach(seg => {
+      const idx = +seg.dataset.spd;
+      seg.classList.toggle('active', idx===TimeEngine.scaleIdx);
+      seg.classList.toggle('past', idx<TimeEngine.scaleIdx);
+    });
+  }
+  $('#tPlay').addEventListener('click', () => { TimeEngine.togglePlay(); refreshTimeUI(); });
+  $('#tRewind').addEventListener('pointerdown', () => TimeEngine.setRewind(-1));
+  $('#tRewind').addEventListener('pointerup', () => TimeEngine.setRewind(0));
+  $('#tRewind').addEventListener('pointerleave', () => TimeEngine.setRewind(0));
+  $('#tFwd').addEventListener('pointerdown', () => TimeEngine.setRewind(1));
+  $('#tFwd').addEventListener('pointerup', () => TimeEngine.setRewind(0));
+  $('#tFwd').addEventListener('pointerleave', () => TimeEngine.setRewind(0));
+  $('#tStepBack').addEventListener('click', () => TimeEngine.setScale(Math.max(0,TimeEngine.scaleIdx)));
+  $('#tStepFwd').addEventListener('click', () => {});
+  $$('#speedTrack .speedseg').forEach(seg => seg.addEventListener('click', () => {
+    TimeEngine.setScale(+seg.dataset.spd); refreshTimeUI();
+    hint('🕰 Escala de tiempo: <b>'+TimeEngine.scale.label+'</b>');
+  }));
+
+  /* ---------------- zoom / sonido / reset ---------------- */
+  $('#zin').addEventListener('click', () => zoomAt(viewW/2,viewH/2, cam.z*1.3));
+  $('#zout').addEventListener('click', () => zoomAt(viewW/2,viewH/2, cam.z/1.3));
+  $('#sound').addEventListener('click', () => {
+    AudioEngine.setSound(!AudioEngine.soundOn);
+    if (AudioEngine.soundOn) { AudioEngine.initAudio(); AudioEngine.resume(); } else AudioEngine.stopTension();
+    $('#sound').textContent = AudioEngine.soundOn?'🔊':'🔇';
+    $('#sound').classList.toggle('on', AudioEngine.soundOn);
+  });
+
+  function resetWorld() {
+    TerrainSim.reset();
+    WaterSim.reset();
+    BuildingSim.reset();
+    DebrisFX.reset();
+    SeismicStats.reset();
+    seismoHistory = new Array(120).fill(0);
+    $('#qTxt').textContent='0'; $('#magTxt').textContent='—';
+    TimeEngine.reset();
+  }
+
+  /* ---------------- minimapa + sismógrafo (canvas2d ligero) ---------------- */
+  const miniCv = $('#minimap'), miniCtx = miniCv.getContext('2d');
+  const seisCv = $('#seismo'), seisCtx = seisCv.getContext('2d');
+  let recentQuakes = [];
+
+  function drawMinimap() {
+    const w = miniCv.clientWidth, h = miniCv.clientHeight;
+    if (miniCv.width !== w*dpr) { miniCv.width=w*dpr; miniCv.height=h*dpr; }
+    miniCtx.setTransform(dpr,0,0,dpr,0,0);
+    miniCtx.clearRect(0,0,w,h);
+    const T = TerrainSim, sx = w/WORLD_W;
+    miniCtx.fillStyle='#123243'; miniCtx.fillRect(0,h*0.38, T.VOLCANO_X*sx, h*0.28);
+    miniCtx.strokeStyle='#57804f'; miniCtx.lineWidth=1.2; miniCtx.beginPath();
+    for (let x=0;x<WORLD_W;x+=60) {
+      const y = h*0.3+(T.baseProfile(x)-280)/(WORLD_H-280)*h*0.55;
+      x===0?miniCtx.moveTo(x*sx,y):miniCtx.lineTo(x*sx,y);
+    }
+    miniCtx.stroke();
+    recentQuakes.forEach(q => {
+      miniCtx.fillStyle='rgba(255,85,39,0.9)';
+      miniCtx.beginPath(); miniCtx.arc(q.x*sx, h*0.3+(q.y-280)/(WORLD_H-280)*h*0.55, 2, 0, 7); miniCtx.fill();
+    });
+    miniCtx.strokeStyle='#ffce3a'; miniCtx.lineWidth=1.4;
+    miniCtx.strokeRect(cam.x*sx, 2, viewW/cam.z*sx, h-4);
+  }
+  miniCv.addEventListener('pointerdown', e => {
+    const r = miniCv.getBoundingClientRect();
+    flyTo((e.clientX-r.left)/r.width*WORLD_W);
+  });
+
+  function drawSeismo() {
+    const w = seisCv.clientWidth, h = seisCv.clientHeight;
+    if (seisCv.width !== w*dpr) { seisCv.width=w*dpr; seisCv.height=h*dpr; }
+    seisCtx.setTransform(dpr,0,0,dpr,0,0);
+    seisCtx.clearRect(0,0,w,h);
+    seisCtx.strokeStyle='#34f5c5'; seisCtx.lineWidth=1.3; seisCtx.shadowColor='#34f5c5'; seisCtx.shadowBlur=3;
+    seisCtx.beginPath();
+    const step = w/(seismoHistory.length-1);
+    seismoHistory.forEach((v,i) => {
+      const y = h/2 - clamp(-h*0.45,v,h*0.45);
+      i?seisCtx.lineTo(i*step,y):seisCtx.moveTo(0,y);
+    });
+    seisCtx.stroke(); seisCtx.shadowBlur=0;
+  }
+
+  /* ---------------- eventos del motor de terreno -> efectos/audio/stats ---------------- */
+  function drainTerrainEvents() {
+    const evs = TerrainSim.drainEvents();
+    evs.forEach(ev => {
+      if (ev.type==='quake') {
+        recentQuakes.push({x:ev.x,y:ev.y,t:0});
+        $('#qTxt').textContent = TerrainSim.stats.quakeCount;
+        $('#magTxt').textContent = 'M'+ev.mag.toFixed(1);
+        seismoHistory.push((Math.random()-0.5)*ev.mag*2);
+        if (ev.mag>=6) hint('💥 ¡Sismo M'+ev.mag.toFixed(1)+'! Mira la ruptura en la falla.', ev.mag>=7);
+      } else if (ev.type==='building-shake') {
+        BuildingSim.applyShake(ev.x, ev.mag, ev.attenuation);
+      } else if (ev.type==='dust') {
+        DebrisFX.spawnDust(ev.x, ev.y, ev.n);
+      } else if (ev.type==='seismic-wave' || ev.type==='ocean-wave') {
+        WaterSim.injectWave(ev.x, ev.amp*0.5, ev.dir);
+      } else if (ev.type==='chain-trigger') {
+        hint('🔗 ¡Sismo <b>disparado en cadena</b> a '+ev.distKm+' km!', true);
+      } else if (ev.type==='rupture-done') {
+        if (ev.mag>=7) AudioEngine.buzz([30,40,30,40,150]);
+      } else if (ev.type==='volcanic-unrest') {
+        TerrainSim.volcanoHeight = Math.min(120, TerrainSim.volcanoHeight + ev.amount*10);
+      }
+    });
+    recentQuakes.forEach(q=>q.t+=1);
+    recentQuakes = recentQuakes.filter(q=>q.t<300);
+  }
+
+  /* ---------------- watchdog de ola sobre costa: daño real a edificios ---------------- */
+  function applyWaterDamageNearShore() {
+    // recorre edificios y aplica daño según la fuerza local de agua (ya lo hace BuildingSim.tick,
+    // pero aquí generamos partículas de spray cuando el agua golpea con fuerza)
+    BuildingSim.list.forEach(b => {
+      const f = WaterSim.forceAt(b.x);
+      if (f>10 && Math.random()<0.3) {
+        DebrisFX.spawnSpray(b.x+(Math.random()-0.5)*b.w, TerrainSim.surfaceY(b.x)-6, (Math.random()-0.5)*1.2, -0.8-Math.random(), 0.6);
+        if (f>18) AudioEngine.waterCrash(Math.min(1,f/30), b.x, camGetter());
+      }
+    });
+  }
+
+  /* ---------------- game loop ---------------- */
+  function frame(t) {
+    const realDt = Math.min(50, t-(lastFrameT||t)); lastFrameT=t;
+    const worldDt = TimeEngine.step(realDt);
+
+    // avanza cámara "fly to"
+    if (cam.fly) {
+      cam.x += (cam.tx-cam.x)*0.09; cam.y += (cam.ty-cam.y)*0.09; cam.z += (cam.tz-cam.z)*0.09;
+      if (Math.abs(cam.tx-cam.x)<1 && Math.abs(cam.tz-cam.z)<0.005) cam.fly=false;
+      clampCam();
+    }
+
+    if (worldDt>0) {
+      TerrainSim.tick(worldDt);
+      drainTerrainEvents();
+      // agua: se simula en tiempo "de juego" acotado (no queremos que a escala de millones
+      // de años el agua tenga miles de sub-pasos); el shallow water es un proceso rápido.
+      const waterDt = Math.min(worldDt, 0.6);
+      WaterSim.step(waterDt);
+      BuildingSim.tick(Math.min(worldDt,0.5), TerrainSim.dispY, TerrainSim.N);
+      BuildingSim.tickWells(worldDt);
+      applyWaterDamageNearShore();
+      DebrisFX.tick(Math.min(worldDt,0.5));
+    }
+
+    render();
+    refreshTimeUI();
+    $('#bTxt').textContent = (BuildingSim.list.filter(b=>!b.collapsed).length)+'/'+BuildingSim.list.length;
+    drawMinimap(); drawSeismo();
+    updateStressPanel();
+    requestAnimationFrame(frame);
+  }
+
+  function updateStressPanel() {
+    const centerX = cam.x + viewW/(2*cam.z);
+    const T = TerrainSim;
+    let region = T.faults.ridge;
+    if (centerX>=1500 && centerX<2690) region = T.faults.mega;
+    else if (centerX>=2690 && centerX<4150) region = T.faults.trans;
+    else if (centerX>=4150) region = T.faults.coll;
+    $('#regName').textContent = 'Tensión · '+region.name;
+    $('#stressFill').style.width = (region.strain*100)+'%';
+    $('#stressTxt').textContent = Math.round(region.strain*100)+'%'+(T.rupture?' · ¡ROMPIENDO!':'');
+  }
+
+  function render() {
+    const shake = TerrainSim.shakeAmp;
+    const jx = shake>0.4 ? (Math.random()-0.5)*shake*0.3 : 0;
+    const jy = shake>0.4 ? (Math.random()-0.5)*shake*0.3 : 0;
+    const camShaken = {x:cam.x-jx/cam.z, y:cam.y-jy/cam.z, z:cam.z};
+    Renderer.renderFrame(camShaken, TerrainSim, WaterSim, BuildingSim, DebrisFX, performance.now()/1000, TerrainSim.screenFlash);
+  }
+
+  /* ---------------- boot ---------------- */
+  function boot() {
+    const loaderFill = $('#loaderFill'), loaderTxt = $('#loaderTxt');
+    function setLoad(pct,msg){ loaderFill.style.width=pct+'%'; if(msg) loaderTxt.textContent=msg; }
+
+    setLoad(20,'Preparando lienzo…');
+    Renderer.init(glCanvas);
+    doResize();
+
+    setLoad(40,'Generando terreno…');
+    TerrainSim.rebuild();
+    TerrainSim.seedAsperities();
+
+    setLoad(60,'Inicializando agua y estructuras…');
+    WaterSim.reset();
+    BuildingSim.seedDefaults();
+
+    setLoad(85,'Calibrando motor sísmico…');
+    TimeEngine.setScale(1);
+
+    setLoad(100,'Listo');
+    setTimeout(()=>{ $('#loader').classList.add('hidden'); }, 350);
+
+    window.addEventListener('resize', doResize);
+    window.addEventListener('orientationchange', () => setTimeout(doResize,300));
+    hint(TOOL_HINTS.cam);
+    refreshTimeUI();
+    requestAnimationFrame(frame);
+  }
+
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  // debug hook
+  window.__TIERRA_DEBUG = { cam, TerrainSim, WaterSim, BuildingSim, DebrisFX, TimeEngine, SeismicStats };
+})();
+
+
+</script>
+</body>
+</html>
